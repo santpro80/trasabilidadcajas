@@ -67,6 +67,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     } else {
                         localStorage.removeItem('roleDeposito');
                     }
+                    if (userData.role_ordenes_compra) {
+                        localStorage.setItem('roleOrdenesCompra', userData.role_ordenes_compra);
+                    } else {
+                        localStorage.removeItem('roleOrdenesCompra');
+                    }
                 });
 
                 if (userApps.length === 1 && userApps[0] === 'pedidos') {
@@ -76,6 +81,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     window.location.href = 'deposito/menu.html';
                 } else if (userApps.length === 1 && userApps[0] === 'flujos') {
                     window.location.href = 'flujos/index.html';
+                } else if (userApps.length === 1 && userApps[0] === 'ordenes_compra') {
+                    window.location.href = 'ordenes-compra/index.html';
                 } else {
                     // Flujo normal de Trazabilidad
                     if (userRole === 'supervisor') {

@@ -122,6 +122,10 @@
                             <input type="checkbox" name="apps" value="flujos" id="chk-flujos">
                             <span>Flujos y Procesos</span>
                         </label>
+                        <label class="checkbox-item" id="item-ordenes-compra">
+                            <input type="checkbox" name="apps" value="ordenes_compra" id="chk-ordenes-compra">
+                            <span>Órdenes de Compra</span>
+                        </label>
                     </div>
                 </div>
 
@@ -199,6 +203,23 @@
                                 <option value="" disabled selected>Rol Depósito...</option>
                                 <option value="operario">Operario</option>
                                 <option value="supervisor">Supervisor</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN 6: Configuración Órdenes de Compra (Condicional) -->
+                <div id="ordenes-compra-config" class="config-card hidden-section">
+                    <h3>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path><path d="M3 6h18"></path><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+                        Configuración Órdenes de Compra
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="form-group mb-0">
+                            <select id="role-ordenes-compra">
+                                <option value="" disabled selected>Rol Órdenes de Compra...</option>
+                                <option value="operario">Operario</option>
+                                <option value="admin">Admin</option>
                             </select>
                         </div>
                     </div>

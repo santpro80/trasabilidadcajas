@@ -236,6 +236,12 @@
                                 <label for="edit-app-flujos"
                                     class="text-sm font-medium text-blue-900 dark:text-blue-200 cursor-pointer">Acceso a Flujos y Procesos</label>
                             </div>
+                            <div class="flex items-center gap-2">
+                                <input type="checkbox" id="edit-app-ordenes-compra"
+                                    class="w-5 h-5 text-blue-600 border-blue-300 dark:border-blue-800 rounded focus:ring-blue-500 cursor-pointer bg-white dark:bg-background-dark">
+                                <label for="edit-app-ordenes-compra"
+                                    class="text-sm font-medium text-blue-900 dark:text-blue-200 cursor-pointer">Acceso a Órdenes de Compra</label>
+                            </div>
                         </div>
                     </div>
 
@@ -276,6 +282,16 @@
                             class="w-full p-2 border border-blue-300 dark:border-blue-800 rounded focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-background-dark text-slate-900 dark:text-white">
                             <option value="operario">Operario</option>
                             <option value="supervisor">Supervisor</option>
+                        </select>
+                    </div>
+
+                    <!-- Rol Órdenes de Compra (Editable) -->
+                    <div id="ordenes-compra-role-container" class="bg-emerald-50 dark:bg-emerald-900/10 p-4 rounded-lg border border-emerald-100 dark:border-emerald-900/20" style="display: none;">
+                        <label class="block text-sm font-bold text-emerald-800 dark:text-emerald-300 mb-2">Rol Asignado (Órdenes de Compra)</label>
+                        <select id="edit-role-ordenes-compra"
+                            class="w-full p-2 border border-emerald-300 dark:border-emerald-800 rounded focus:ring-2 focus:ring-emerald-500 outline-none bg-white dark:bg-background-dark text-slate-900 dark:text-white">
+                            <option value="operario">Operario</option>
+                            <option value="admin">Admin</option>
                         </select>
                     </div>
 

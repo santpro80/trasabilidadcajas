@@ -30,6 +30,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Flujos fields
     const chkFlujos = document.getElementById('chk-flujos');
 
+    // Órdenes de Compra fields
+    const chkOrdenesCompra = document.getElementById('chk-ordenes-compra');
+    const ordenesCompraConfig = document.getElementById('ordenes-compra-config');
+    const roleOrdenesCompra = document.getElementById('role-ordenes-compra');
+
     const messageArea = document.getElementById('message-area');
     const submitBtn = document.getElementById('submit-btn');
 
@@ -75,12 +80,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 itemFlujos?.classList.remove('selected');
             }
         }
+
+        if (chkOrdenesCompra) {
+            const itemOC = document.getElementById('item-ordenes-compra');
+            if (chkOrdenesCompra.checked) {
+                if (ordenesCompraConfig) ordenesCompraConfig.style.display = 'block';
+                itemOC?.classList.add('selected');
+            } else {
+                if (ordenesCompraConfig) ordenesCompraConfig.style.display = 'none';
+                itemOC?.classList.remove('selected');
+            }
+        }
     };
 
     chkTrazabilidad.addEventListener('change', toggleConfig);
     chkPedidos.addEventListener('change', toggleConfig);
     chkDeposito.addEventListener('change', toggleConfig);
     if (chkFlujos) chkFlujos.addEventListener('change', toggleConfig);
+    if (chkOrdenesCompra) chkOrdenesCompra.addEventListener('change', toggleConfig);
 
     roleTrazabilidad.addEventListener('change', () => {
         supervisorPasswordGroup.style.display = roleTrazabilidad.value === 'supervisor' ? 'block' : 'none';
@@ -123,6 +140,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (chkPedidos.checked) selectedApps.push('pedidos');
         if (chkDeposito.checked) selectedApps.push('deposito');
         if (chkFlujos && chkFlujos.checked) selectedApps.push('flujos');
+        if (chkOrdenesCompra && chkOrdenesCompra.checked) selectedApps.push('ordenes_compra');
 
         if (selectedApps.length === 0) {
             showMessage('Error: Debes seleccionar al menos una aplicación.');
@@ -184,6 +202,18 @@ document.addEventListener('DOMContentLoaded', () => {
             };
         }
 
+        // Validaciones Órdenes de Compra
+        let ordenesCompraData = {};
+        if (chkOrdenesCompra && chkOrdenesCompra.checked) {
+            if (!roleOrdenesCompra || !roleOrdenesCompra.value) {
+                showMessage('Error: Completa el rol de Órdenes de Compra.');
+                return;
+            }
+            ordenesCompraData = {
+                role_ordenes_compra: roleOrdenesCompra.value
+            };
+        }
+
         const currentUser = auth.currentUser;
         if (!currentUser) {
             showMessage('Error: No se detectó supervisor autenticado.');
@@ -222,7 +252,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 apps: selectedApps,
                 ...trazabilidadData,
                 ...pedidosData,
-                ...depositoData
+                ...depositoData,
+                ...ordenesCompraData
             };
 
             await setDoc(doc(db, "users", userCredential.user.uid), userData);

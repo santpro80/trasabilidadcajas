@@ -58,11 +58,14 @@ export function initGlobalSidebar() {
     const isPedidosContext = path.includes('pedidos-internos');
     const isDepositoContext = path.includes('deposito');
     const isFlujosContext = path.includes('flujos');
+    const isOrdenesCompraContext = path.includes('ordenes-compra');
     
     let currentRole;
     if (isPedidosContext) currentRole = userRolePedidos;
     else if (isDepositoContext) currentRole = userRoleDeposito;
     else currentRole = userRoleTrazabilidad;
+
+    const displayedRoleLabel = isOrdenesCompraContext ? 'Órdenes de Compra' : currentRole;
 
     const isSupervisor = currentRole === 'supervisor';
     const isMantenimiento = currentRole === 'mantenimiento';
@@ -71,11 +74,11 @@ export function initGlobalSidebar() {
     let appsHtml = '';
     if (userApps.includes('trazabilidad')) {
         appsHtml += `
-            <button onclick="window.location.href='${baseRoot}supervisor/menu.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${!isPedidosContext && !isDepositoContext && !isFlujosContext ? 'bg-blue-500/20 border-blue-500/40 shadow-lg shadow-blue-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
+            <button onclick="window.location.href='${baseRoot}supervisor/menu.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${!isPedidosContext && !isDepositoContext && !isFlujosContext && !isOrdenesCompraContext ? 'bg-blue-500/20 border-blue-500/40 shadow-lg shadow-blue-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
                 <div class="size-10 rounded-xl bg-gradient-to-br from-[#6e8efb] to-[#a777e3] flex items-center justify-center">
                     <span class="text-white font-black text-xs">TZ</span>
                 </div>
-                <span class="text-[8px] font-black ${!isPedidosContext && !isDepositoContext && !isFlujosContext ? 'text-blue-500' : 'text-slate-500'} uppercase tracking-widest text-center">Trazabilidad</span>
+                <span class="text-[8px] font-black ${!isPedidosContext && !isDepositoContext && !isFlujosContext && !isOrdenesCompraContext ? 'text-blue-500' : 'text-slate-500'} uppercase tracking-widest text-center">Trazabilidad</span>
             </button>
         `;
     }
@@ -112,10 +115,24 @@ export function initGlobalSidebar() {
         `;
     }
 
+    if (userApps.includes('ordenes_compra')) {
+        appsHtml += `
+            <button onclick="window.location.href='${baseRoot}ordenes-compra/index.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${isOrdenesCompraContext ? 'bg-emerald-500/20 border-emerald-500/40 shadow-lg shadow-emerald-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
+                <div class="size-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
+                    <span class="text-white font-black text-xs">OC</span>
+                </div>
+                <span class="text-[8px] font-black ${isOrdenesCompraContext ? 'text-emerald-500' : 'text-slate-500'} uppercase tracking-widest text-center">Compras</span>
+            </button>
+        `;
+    }
+
     // 4. Quick Access Menu Generation
     const menuItems = [];
 
-    if (isFlujosContext) {
+    if (isOrdenesCompraContext) {
+        const base = `${baseRoot}ordenes-compra/`;
+        menuItems.push({ label: 'Órdenes de Compra', icon: 'shopping_bag', link: base + 'index.html' });
+    } else if (isFlujosContext) {
         const base = `${baseRoot}flujos/`;
         menuItems.push({ label: 'Diagramas de Flujo', icon: 'account_tree', link: base + 'index.html' });
     } else if (isPedidosContext) {
@@ -191,7 +208,7 @@ export function initGlobalSidebar() {
 
             <!-- Main Buttons -->
             <div class="flex flex-col gap-2 mb-6 shrink-0">
-                <button onclick="window.location.href='${isPedidosContext ? baseRoot + 'pedidos-internos/menu.html' : isDepositoContext ? baseRoot + 'deposito/menu.html' : baseRoot + userRoleTrazabilidad + '/menu.html'}'" class="flex items-center w-full gap-4 p-3 rounded-xl bg-villalba-blue text-white shadow-lg shadow-blue-500/20 border-none cursor-pointer group">
+                <button onclick="window.location.href='${isOrdenesCompraContext ? baseRoot + 'ordenes-compra/index.html' : isPedidosContext ? baseRoot + 'pedidos-internos/menu.html' : isDepositoContext ? baseRoot + 'deposito/menu.html' : baseRoot + userRoleTrazabilidad + '/menu.html'}'" class="flex items-center w-full gap-4 p-3 rounded-xl bg-villalba-blue text-white shadow-lg shadow-blue-500/20 border-none cursor-pointer group">
                     <span class="material-symbols-outlined text-[20px] group-hover:scale-110 transition-transform">grid_view</span>
                     <span class="text-[11px] font-black uppercase tracking-widest flex-1 text-left">Menú Principal</span>
                 </button>
@@ -223,7 +240,7 @@ export function initGlobalSidebar() {
                     </div>
                     <div class="flex flex-col overflow-hidden">
                         <span class="text-xs font-bold text-slate-900 dark:text-white truncate uppercase">${userName}</span>
-                        <span class="text-[10px] text-slate-500 uppercase tracking-widest truncate">${currentRole}</span>
+                        <span class="text-[10px] text-slate-500 uppercase tracking-widest truncate">${displayedRoleLabel}</span>
                     </div>
                 </div>
             </div>
@@ -297,7 +314,7 @@ export function initGlobalSidebar() {
                 const drawer = document.getElementById('global-side-drawer');
                 if (drawer && drawer.style.display === 'flex') {
                     toggleGlobalSidebar();
-                } else {
+                } else if (!isOrdenesCompraContext) {
                     const targetUrl = isPedidosContext ? baseRoot + 'pedidos-internos/menu.html' : isDepositoContext ? baseRoot + 'deposito/menu.html' : baseRoot + userRoleTrazabilidad + '/menu.html';
                     if (!window.location.pathname.endsWith('menu.html')) {
                         window.location.href = targetUrl;

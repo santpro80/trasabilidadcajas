@@ -140,6 +140,21 @@
                                         </div>
                                     </button>
 
+                                    <button id="btn-ordenes-compra"
+                                        class="auth-hidden view-card group flex items-center p-4 rounded-2xl glass-card hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-left border-emerald-500/30">
+                                        <span
+                                            class="material-symbols-outlined text-3xl text-emerald-400 mr-4 group-hover:scale-110 transition-transform">shopping_bag</span>
+                                        <div>
+                                            <h3
+                                                class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                                                Órdenes de Compra
+                                            </h3>
+                                            <p
+                                                class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 uppercase tracking-widest">
+                                                Órdenes, remitos y documentación</p>
+                                        </div>
+                                    </button>
+
                                     <button id="btn-tickets"
                                         class="auth-hidden view-card group flex items-center p-4 rounded-2xl glass-card hover:bg-slate-100 dark:hover:bg-slate-800 transition-all text-left border-emerald-500/20">
                                         <span
@@ -351,6 +366,11 @@
             } else {
                 hide('btn-flujos');
             }
+            if (Array.isArray(userApps) && userApps.includes('ordenes_compra')) {
+                unhide('btn-ordenes-compra');
+            } else {
+                hide('btn-ordenes-compra');
+            }
 
             if (isMantenimiento) {
                 unhide('btn-cuenta');
@@ -435,6 +455,7 @@
         // Rutas Mantenimiento
         setupRoute('btn-cajas', 'modelos-de-cajas.html');
         setupRoute('btn-flujos', '../flujos/index.html');
+        setupRoute('btn-ordenes-compra', '../ordenes-compra/index.html');
         setupRoute('btn-cuenta', 'cuenta.html');
         setupRoute('btn-reportar-problema', 'reportar-problema.html');
         setupRoute('btn-ver-problemas', 'ver-problemas.html');

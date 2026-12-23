@@ -20,8 +20,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const editAppTrazabilidad = document.getElementById('edit-app-trazabilidad');
     const editAppDeposito = document.getElementById('edit-app-deposito');
     const editAppFlujos = document.getElementById('edit-app-flujos');
+    const editAppOrdenesCompra = document.getElementById('edit-app-ordenes-compra');
     const editRoleDeposito = document.getElementById('edit-role-deposito');
     const depositoRoleContainer = document.getElementById('deposito-role-container');
+    const editRoleOrdenesCompra = document.getElementById('edit-role-ordenes-compra');
+    const ordenesCompraRoleContainer = document.getElementById('ordenes-compra-role-container');
     const editRolePedidos = document.getElementById('edit-role-pedidos');
     const pedidosRoleContainer = document.getElementById('pedidos-role-container');
     const editSectorPedidos = document.getElementById('edit-sector-pedidos');
@@ -31,6 +34,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (editAppDeposito && depositoRoleContainer) {
         editAppDeposito.addEventListener('change', () => {
             depositoRoleContainer.style.display = editAppDeposito.checked ? 'block' : 'none';
+        });
+    }
+
+    if (editAppOrdenesCompra && ordenesCompraRoleContainer) {
+        editAppOrdenesCompra.addEventListener('change', () => {
+            ordenesCompraRoleContainer.style.display = editAppOrdenesCompra.checked ? 'block' : 'none';
         });
     }
 
@@ -184,6 +193,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (editAppFlujos) {
             editAppFlujos.checked = Array.isArray(user.apps) && user.apps.includes('flujos');
         }
+        if (editAppOrdenesCompra) {
+            editAppOrdenesCompra.checked = Array.isArray(user.apps) && user.apps.includes('ordenes_compra');
+            if (ordenesCompraRoleContainer) {
+                ordenesCompraRoleContainer.style.display = editAppOrdenesCompra.checked ? 'block' : 'none';
+            }
+        }
+        if (editRoleOrdenesCompra) {
+            editRoleOrdenesCompra.value = user.role_ordenes_compra || 'operario';
+        }
         if (editRoleDeposito) {
             editRoleDeposito.value = user.role_deposito || 'operario';
         }
@@ -245,8 +263,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     updatedApps = updatedApps.filter(a => a !== 'flujos');
                 }
             }
+            if (editAppOrdenesCompra) {
+                if (editAppOrdenesCompra.checked && !updatedApps.includes('ordenes_compra')) {
+                    updatedApps.push('ordenes_compra');
+                } else if (!editAppOrdenesCompra.checked && updatedApps.includes('ordenes_compra')) {
+                    updatedApps = updatedApps.filter(a => a !== 'ordenes_compra');
+                }
+            }
 
             const newRoleDeposito = editRoleDeposito ? editRoleDeposito.value : null;
+            const newRoleOrdenesCompra = editRoleOrdenesCompra ? editRoleOrdenesCompra.value : null;
 
             showMessage('Guardando cambios...', 'info');
             updateUserBtn.disabled = true;
@@ -260,6 +286,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
                 if (newRoleDeposito) {
                     updates.role_deposito = newRoleDeposito;
+                }
+                if (newRoleOrdenesCompra) {
+                    updates.role_ordenes_compra = newRoleOrdenesCompra;
                 }
                 const newRolePedidos = editRolePedidos ? editRolePedidos.value : null;
                 if (newRolePedidos) {
@@ -275,6 +304,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Si el usuario editado es el propio usuario logueado, actualizar localStorage y sidebar al instante
                 if (auth.currentUser && selectedUserId === auth.currentUser.uid) {
                     localStorage.setItem('userApps', JSON.stringify(updatedApps));
+                    if (newRoleOrdenesCompra) {
+                        localStorage.setItem('roleOrdenesCompra', newRoleOrdenesCompra);
+                    }
                     if (typeof window.refreshGlobalSidebar === 'function') {
                         window.refreshGlobalSidebar();
                     }
@@ -286,6 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     cachedUser.sector = newSector;
                     cachedUser.apps = updatedApps;
                     if (newRoleDeposito) cachedUser.role_deposito = newRoleDeposito;
+                    if (newRoleOrdenesCompra) cachedUser.role_ordenes_compra = newRoleOrdenesCompra;
                     const newRolePedidos = editRolePedidos ? editRolePedidos.value : null;
                     if (newRolePedidos) cachedUser.role_pedidos = newRolePedidos;
                     const newSectorPedidos = editSectorPedidos ? editSectorPedidos.value : null;
