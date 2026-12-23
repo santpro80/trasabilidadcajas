@@ -16,6 +16,10 @@ permissions:
   pages: write   # Permite escribir en GitHub Pages
   id-token: write # Necesario para la autenticación en OIDC
 
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
 # Trabajos que se ejecutarán en este workflow
 jobs:
   # Trabajo de despliegue
@@ -27,26 +31,20 @@ jobs:
     steps:
       # Paso 1: Descargar el código del repositorio
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      # Paso 2: Configurar Node.js (necesario para algunas herramientas web, aunque no lo uses directamente ahora)
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20' # Puedes ajustar la versión de Node.js si lo necesitas
-
-      # Paso 3: Configurar GitHub Pages
+      # Paso 2: Configurar GitHub Pages
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
-      # Paso 4: Subir los artefactos (los archivos de tu sitio)
+      # Paso 3: Subir los artefactos (los archivos de tu sitio)
       # Aquí es donde le decimos a GitHub que la carpeta a subir es 'public'
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
-          path: './TRAZABILIDAD DE CAJAS/public' # ¡Esta es la clave! Le dice que suba el contenido de la carpeta 'public'
+          path: './TRAZABILIDAD DE CAJAS/public'
 
-      # Paso 5: Desplegar el sitio en GitHub Pages
+      # Paso 4: Desplegar el sitio en GitHub Pages
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
