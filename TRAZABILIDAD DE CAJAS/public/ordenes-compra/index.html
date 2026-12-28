@@ -46,6 +46,92 @@
         .custom-scroll::-webkit-scrollbar-track { background: transparent; }
         .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
         .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+
+        /* Mapa interactivo PBA — Transiciones animadas Provincia -> Zonas -> Municipios */
+        .pba-partido {
+            cursor: pointer;
+            transition: fill 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                        fill-opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                        stroke 0.34s ease,
+                        stroke-opacity 0.34s ease,
+                        stroke-width 0.3s ease,
+                        filter 0.25s ease;
+        }
+        .pba-partido-hot {
+            filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.6));
+        }
+        .pba-partido-match {
+            animation: pbaPulse 1.6s ease-in-out infinite;
+        }
+        .pba-wave-pop {
+            animation: pbaWavePop 0.56s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+        }
+        @keyframes pbaWavePop {
+            0%   { filter: brightness(1); }
+            42%  { filter: brightness(1.42) drop-shadow(0 0 6px rgba(52, 211, 153, 0.45)); }
+            100% { filter: brightness(1); }
+        }
+        .pba-overlay-item {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: pbaOverlayIn 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+            transition: transform 0.22s ease, opacity 0.22s ease;
+        }
+        .pba-overlay-item:hover {
+            transform: scale(1.07);
+        }
+        @keyframes pbaOverlayIn {
+            0%   { opacity: 0; transform: scale(0.72) translateY(3px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .pba-pulse-ring {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: pbaPulseRing 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        }
+        @keyframes pbaPulseRing {
+            0%   { transform: scale(0.45); opacity: 0.95; }
+            75%  { transform: scale(1.65); opacity: 0; }
+            100% { transform: scale(1.65); opacity: 0; }
+        }
+        .pba-panel-fade {
+            animation: pbaPanelFade 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes pbaPanelFade {
+            0%   { opacity: 0; transform: translateY(6px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+        .pba-crumb-enter {
+            animation: pbaCrumbEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes pbaCrumbEnter {
+            0%   { opacity: 0; transform: translateX(-6px); }
+            100% { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes pbaPulse {
+            0%, 100% { filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.55)); }
+            50% { filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.95)); }
+        }
+        @keyframes shakeX {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shakeX 0.32s ease-in-out;
+        }
+        /* Alineación vertical limpia en selects en Chromium/Windows */
+        select {
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.65rem center;
+            background-size: 14px 14px;
+            padding-right: 2rem !important;
+            padding-top: 0;
+            padding-bottom: 0;
+        }
     </style>
     <script type="module" src="../js/theme.js"></script>
 </head>
@@ -67,13 +153,17 @@
             </div>
             <div class="min-w-0">
                 <h1 class="text-sm sm:text-base font-black uppercase tracking-wider text-slate-900 dark:text-white truncate">Órdenes de Compra</h1>
-                <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 hidden sm:block">Ministerio de Salud PBA • Licitación 614-0685-LPU26</p>
+                <p id="header-licitacion-subtitle" class="text-[10px] font-bold uppercase tracking-widest text-slate-400 hidden sm:block">Ministerio de Salud PBA • Licitación 614-0685-LPU26</p>
             </div>
         </div>
 
-        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <span id="header-user-name" class="hidden xl:inline-block text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 mr-1"></span>
-            <button id="btn-export-excel" type="button" class="hidden items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-black uppercase tracking-wider transition-all cursor-pointer" title="Descargar Excel de Seguimiento y Cupos">
+            <button id="btn-supervisor-config" type="button" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800/90 hover:bg-indigo-600 hover:text-white text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-white/5 text-xs font-black uppercase tracking-wider transition-all cursor-pointer" title="Configuración de Supervisor">
+                <span class="material-symbols-outlined text-[17px]">settings</span>
+                <span class="hidden lg:inline">Configuración</span>
+            </button>
+            <button id="btn-export-excel" type="button" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800/90 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-white/5 text-xs font-black uppercase tracking-wider transition-all cursor-pointer" title="Descargar Excel de Seguimiento y Cupos">
                 <span class="material-symbols-outlined text-[17px]">download</span>
                 <span class="hidden md:inline">Exportar Excel</span>
             </button>
@@ -85,28 +175,11 @@
     </header>
 
     <!-- Contenido Principal -->
-    <main id="app-shell" class="hidden flex-1 w-full max-w-[1480px] mx-auto px-4 lg:px-8 py-5 flex flex-col gap-5">
+    <main id="app-shell" class="hidden flex-1 w-full max-w-[1520px] mx-auto px-4 lg:px-8 py-5 flex-col gap-5">
 
-        <!-- Navegación por Pestañas -->
-        <div class="flex items-center justify-between gap-3 flex-wrap">
-            <div class="inline-flex items-center gap-1.5 p-1.5 rounded-2xl glass-panel">
-                <button type="button" data-tab="ordenes" class="main-tab-btn px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 bg-emerald-600 text-white shadow-md cursor-pointer transition-all">
-                    <span class="material-symbols-outlined text-[17px]">receipt_long</span>
-                    Órdenes de Compra
-                </button>
-                <button type="button" id="tab-btn-cupos" data-tab="cupos" class="main-tab-btn hidden px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider items-center gap-2 text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer transition-all">
-                    <span class="material-symbols-outlined text-[17px]">inventory</span>
-                    Cupos por Zona
-                </button>
-                <button type="button" data-tab="mapa" class="main-tab-btn px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer transition-all">
-                    <span class="material-symbols-outlined text-[17px]">map</span>
-                    Mapa Zonas PBA
-                </button>
-            </div>
-        </div>
+        <!-- ==================== VISTA 1: ÓRDENES DE COMPRA (POR LÍNEAS) ==================== -->
+        <div id="view-ordenes" class="flex-1 flex flex-col gap-4">
 
-        <!-- ==================== VISTA 1: ÓRDENES DE COMPRA ==================== -->
-        <div id="view-ordenes" class="flex-1 flex flex-col gap-5">
             <!-- KPIs -->
             <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div class="glass-panel rounded-2xl p-4 flex items-center justify-between">
@@ -147,151 +220,507 @@
                 </div>
             </section>
 
-            <!-- Master-Detail Layout -->
-            <section class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[560px]">
-                <!-- Columna Izquierda: Listado -->
-                <div id="oc-list-panel" class="lg:col-span-5 xl:col-span-4 glass-panel rounded-3xl p-5 flex flex-col gap-3.5 shadow-xl min-h-[520px] max-h-[calc(100vh-275px)]">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Listado de Órdenes</h2>
-                        <span id="oc-list-count" class="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
-                    </div>
-
+            <!-- Barra de Filtros y Acciones (con botones Mapa y Dashboard de Facturación) -->
+            <section class="glass-panel rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-col gap-3">
+                <div class="flex flex-wrap items-center gap-2.5">
                     <!-- Buscador -->
-                    <div class="relative">
-                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[20px]">search</span>
-                        <input type="text" id="search-oc-input" placeholder="Buscar OC, expediente, hospital, remito..." class="w-full h-11 pl-11 pr-4 rounded-xl bg-slate-50 dark:bg-black/25 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all">
+                    <div class="relative flex-1 min-w-[230px]">
+                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px]">search</span>
+                        <input type="text" id="search-oc-input" placeholder="Buscar por N° de OC, expediente, hospital, remito, factura o producto..." class="w-full h-10 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-emerald-500/35 focus:border-emerald-500 transition-all">
                     </div>
 
-                    <!-- Filtros por Zona y Estado -->
-                    <div class="flex items-center gap-2">
-                        <select id="filter-zona-select" class="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
-                            <option value="todas">Todas las Zonas</option>
-                            <option value="ZONA 1">Zona 1</option>
-                            <option value="ZONA 2">Zona 2</option>
-                            <option value="ZONA 3">Zona 3</option>
-                            <option value="sin_zona">Sin Zona</option>
-                        </select>
-                        <select id="filter-estado-select" class="h-8 flex-1 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
-                            <option value="todos">Todos los Estados</option>
-                            <option value="Pendiente">Pendiente</option>
-                            <option value="Parcial">Parcial</option>
-                            <option value="Completa">Completa</option>
-                            <option value="Cerrada">Cerrada</option>
-                        </select>
-                    </div>
+                    <!-- Filtro Zona -->
+                    <select id="filter-zona-select" class="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-white/10 text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 outline-none focus:border-emerald-500 cursor-pointer">
+                        <option value="todas">Todas las Zonas</option>
+                        <option value="ZONA 1">Zona 1</option>
+                        <option value="ZONA 2">Zona 2</option>
+                        <option value="ZONA 3">Zona 3</option>
+                        <option value="sin_zona">Sin Zona</option>
+                    </select>
 
-                    <!-- Lista Scrolleable -->
-                    <div id="oc-list-container" class="flex-1 overflow-y-auto custom-scroll space-y-2.5 pr-1">
-                        <div class="py-16 text-center text-slate-400">
-                            <span class="material-symbols-outlined text-3xl animate-spin mb-2 block">sync</span>
-                            <p class="text-[11px] font-bold uppercase tracking-widest">Cargando órdenes...</p>
-                        </div>
+                    <!-- Filtro Estado -->
+                    <select id="filter-estado-select" class="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-white/10 text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 outline-none focus:border-emerald-500 cursor-pointer">
+                        <option value="todos">Todos los Estados</option>
+                        <option value="Pendiente">Pendiente</option>
+                        <option value="Parcial">Parcial</option>
+                        <option value="Completa">Completa</option>
+                        <option value="Cerrada">Cerrada</option>
+                    </select>
+
+                    <!-- Separador sutil -->
+                    <div class="hidden xl:block h-7 w-px bg-slate-200 dark:bg-white/10 mx-0.5"></div>
+
+                    <!-- Botones principales de la barra: Mapa + Dashboard Facturación -->
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button type="button" id="btn-open-mapa" class="h-10 px-3.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-600 text-emerald-600 dark:text-emerald-400 hover:text-white border border-emerald-500/30 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95">
+                            <span class="material-symbols-outlined text-[18px]">map</span>
+                            <span>Mapa</span>
+                        </button>
+
+                        <button type="button" id="btn-open-facturacion" class="h-10 px-3.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95">
+                            <span class="material-symbols-outlined text-[18px]">monitoring</span>
+                            <span>Dashboard Facturación</span>
+                            <span id="facturacion-lock-icon" class="material-symbols-outlined text-[14px] opacity-80">lock</span>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Columna Derecha: Detalle -->
-                <div id="oc-detail-panel" class="lg:col-span-7 xl:col-span-8 glass-panel rounded-3xl p-5 sm:p-7 shadow-xl flex flex-col min-h-[520px] max-h-[calc(100vh-275px)] overflow-y-auto custom-scroll">
-                    <div id="oc-detail-empty" class="flex-1 flex flex-col items-center justify-center text-center py-16 px-6 text-slate-400">
-                        <div class="size-16 rounded-2xl bg-slate-200/60 dark:bg-slate-800/70 flex items-center justify-center mb-4">
-                            <span class="material-symbols-outlined text-4xl opacity-60">folder_open</span>
-                        </div>
-                        <h3 class="text-sm font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">Seleccioná una Orden de Compra</h3>
-                        <p class="text-xs font-medium text-slate-400 mt-1.5 max-w-sm">Hacé clic en cualquier orden del listado para ver sus datos, PDF, remitos y adjuntar documentación.</p>
+                <!-- Sub-barra de conteo y limpiar filtros -->
+                <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-white/5 text-[11px]">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span id="oc-list-count-text" class="font-bold text-slate-500 dark:text-slate-400">Mostrando 0 de 0 órdenes</span>
+                        <button type="button" id="btn-clear-oc-filters" class="hidden px-2 py-0.5 rounded-lg bg-rose-500/10 hover:bg-rose-500 text-rose-500 hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer">
+                            Limpiar filtros
+                        </button>
                     </div>
+                    <span class="hidden sm:inline text-[10px] font-bold uppercase tracking-wider text-slate-400">Hacé clic en una fila para ver detalle, remitos y adjuntos</span>
+                </div>
+            </section>
 
-                    <div id="oc-detail-content" class="hidden flex-col gap-6">
-                        <!-- Renderizado dinámico -->
-                    </div>
+            <!-- Tabla por Líneas (Full-width) -->
+            <section class="glass-panel rounded-2xl shadow-xl overflow-hidden flex-1 flex flex-col">
+                <div class="overflow-x-auto custom-scroll flex-1">
+                    <table class="w-full text-left border-collapse min-w-[960px]">
+                        <thead class="bg-slate-100/90 dark:bg-slate-900/80 border-b border-slate-200 dark:border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <tr>
+                                <th class="py-3.5 px-4 w-[105px]">Fecha</th>
+                                <th class="py-3.5 px-4 w-[185px]">N° Orden / SUC</th>
+                                <th class="py-3.5 px-4">Unidad Ejecutora / Renglones</th>
+                                <th class="py-3.5 px-4 w-[135px]">Zona / Región</th>
+                                <th class="py-3.5 px-4 w-[125px]">Estado</th>
+                                <th id="th-col-monto" class="hidden py-3.5 px-4 w-[145px] text-right">Monto OC</th>
+                                <th class="py-3.5 px-4 w-[240px]">Remitos / Facturas</th>
+                                <th class="py-3.5 px-4 w-[170px] text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="oc-table-tbody" class="divide-y divide-slate-200/70 dark:divide-white/5 text-xs">
+                            <tr>
+                                <td colspan="8" class="py-16 text-center text-slate-400">
+                                    <span class="material-symbols-outlined text-3xl animate-spin mb-2 block">sync</span>
+                                    <p class="text-[11px] font-bold uppercase tracking-widest">Cargando órdenes...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </section>
         </div>
 
-        <!-- ==================== VISTA 2: CUPOS POR ZONA (SOLO SUPERVISOR/ADMIN) ==================== -->
-        <div id="view-cupos" class="hidden flex-col gap-5">
-            <div class="glass-panel rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col gap-5">
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <!-- ==================== VISTA 2: MAPA INTERACTIVO ZONAS PBA ==================== -->
+        <div id="view-mapa" class="hidden flex-col gap-4">
+            <!-- Sub-header de vista Mapa -->
+            <div class="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <button type="button" data-back-ordenes class="px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer">
+                        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+                        Órdenes
+                    </button>
                     <div>
-                        <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-slate-900 dark:text-white">Control de Cupos por Zona — Licitación 614-0685-LPU26</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Comparativa en tiempo real entre <strong>Pedido en Órdenes de Compra</strong> y <strong>Entregado en Remitos</strong> frente a las cantidades adjudicadas.</p>
-                    </div>
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <button type="button" data-cupo-zona="todas" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white cursor-pointer">Todas</button>
-                        <button type="button" data-cupo-zona="ZONA 1" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer">Zona 1</button>
-                        <button type="button" data-cupo-zona="ZONA 2" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer">Zona 2</button>
-                        <button type="button" data-cupo-zona="ZONA 3" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer">Zona 3</button>
+                        <h2 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                            <span class="material-symbols-outlined text-emerald-500 text-[19px]">map</span>
+                            Mapa Interactivo de Regiones Sanitarias — PBA
+                        </h2>
                     </div>
                 </div>
 
-                <!-- Resumen Cupos -->
-                <div id="cupos-summary-cards" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"></div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-black/30 border border-slate-200 dark:border-white/5">
+                        <button type="button" data-mapa-level-btn="provincia" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white cursor-pointer flex items-center gap-1.5">
+                            <span class="size-4 rounded-full bg-white/20 text-[9px] flex items-center justify-center">1</span>
+                            Provincia
+                        </button>
+                        <button type="button" data-mapa-level-btn="zona" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 cursor-pointer flex items-center gap-1.5">
+                            <span class="size-4 rounded-full bg-slate-400/20 text-[9px] flex items-center justify-center">2</span>
+                            Zonas
+                        </button>
+                        <button type="button" data-mapa-level-btn="municipios" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 cursor-pointer flex items-center gap-1.5">
+                            <span class="size-4 rounded-full bg-slate-400/20 text-[9px] flex items-center justify-center">3</span>
+                            Municipios
+                        </button>
+                    </div>
+                    <button type="button" id="btn-mapa-ver-imagen-oficial" class="px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer" title="Ver referencia oficial estática">
+                        <span class="material-symbols-outlined text-[15px]">image</span>
+                        Imagen Oficial
+                    </button>
+                </div>
+            </div>
 
-                <!-- Tabla de Cupos -->
-                <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                    <table class="w-full text-left border-collapse min-w-[980px]">
-                        <thead class="bg-slate-100 dark:bg-slate-900/90 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <tr>
-                                <th class="py-3 px-3">Zona</th>
-                                <th class="py-3 px-3 text-center">Renglón</th>
-                                <th class="py-3 px-3">Producto</th>
-                                <th class="py-3 px-3 text-right">Precio Unit.</th>
-                                <th class="py-3 px-3 text-center">Adjudicado</th>
-                                <th class="py-3 px-3 text-center bg-blue-500/10 text-blue-600 dark:text-blue-400">Pedido en OC</th>
-                                <th class="py-3 px-3 text-center bg-blue-500/5 text-blue-600 dark:text-blue-400">Saldo s/ OC</th>
-                                <th class="py-3 px-3 text-center bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Entregado Remitos</th>
-                                <th class="py-3 px-3 text-center bg-emerald-500/5 text-emerald-600 dark:text-emerald-400">Saldo s/ Remitos</th>
-                            </tr>
-                        </thead>
-                        <tbody id="cupos-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs"></tbody>
-                    </table>
+            <!-- Grid Mapa Interactivo -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <!-- Panel Izquierdo: Buscador, Zonas y Listado de Regiones -->
+                <div class="lg:col-span-4 glass-panel rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col gap-3.5">
+                    <div>
+                        <h3 class="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">Buscador de Partido y Región</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Escribí un partido o región para resaltarlo en el mapa, o filtrá tocando una Zona.</p>
+                    </div>
+
+                    <div class="relative">
+                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px]">search</span>
+                        <input type="text" id="mapa-search-input" placeholder="Ej: La Plata, Morón, Bahía Blanca, VI..." class="w-full h-11 pl-10 pr-9 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500/35 focus:border-emerald-500 transition-all">
+                        <button type="button" id="btn-mapa-clear-search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 size-6 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                            <span class="material-symbols-outlined text-[16px]">close</span>
+                        </button>
+                    </div>
+
+                    <!-- Tarjetas Clicables de Zonas -->
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <button type="button" data-mapa-zone-card="ZONA 1" class="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 transition-all cursor-pointer">
+                            <p class="text-[10px] font-black text-emerald-500 uppercase">ZONA I</p>
+                            <p class="text-[9px] font-bold text-slate-500 dark:text-slate-300 mt-0.5">I, III, V, VI</p>
+                            <p data-zone-oc-count class="text-[9px] font-mono font-black text-emerald-600 dark:text-emerald-400 mt-1">0 OCs</p>
+                        </button>
+                        <button type="button" data-mapa-zone-card="ZONA 2" class="p-2.5 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 transition-all cursor-pointer">
+                            <p class="text-[10px] font-black text-blue-500 uppercase">ZONA II</p>
+                            <p class="text-[9px] font-bold text-slate-500 dark:text-slate-300 mt-0.5">II, IV, VII–X, XII</p>
+                            <p data-zone-oc-count class="text-[9px] font-mono font-black text-blue-600 dark:text-blue-400 mt-1">0 OCs</p>
+                        </button>
+                        <button type="button" data-mapa-zone-card="ZONA 3" class="p-2.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/25 transition-all cursor-pointer">
+                            <p class="text-[10px] font-black text-purple-500 uppercase">ZONA III</p>
+                            <p class="text-[9px] font-bold text-slate-500 dark:text-slate-300 mt-0.5">XI</p>
+                            <p data-zone-oc-count class="text-[9px] font-mono font-black text-purple-600 dark:text-purple-400 mt-1">0 OCs</p>
+                        </button>
+                    </div>
+
+                    <!-- Resultados de regiones -->
+                    <div id="mapa-regiones-list" class="flex-1 overflow-y-auto custom-scroll max-h-[380px] lg:max-h-[430px] space-y-2 pr-1"></div>
+                </div>
+
+                <!-- Panel Derecho: Canvas SVG Interactivo -->
+                <div class="lg:col-span-8 glass-panel rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col gap-3">
+                    <!-- Breadcrumb animado Provincia -> Zona -> Municipios -->
+                    <div id="mapa-breadcrumbs" class="px-3.5 py-2 rounded-2xl bg-slate-100/80 dark:bg-black/30 border border-slate-200/70 dark:border-white/5"></div>
+
+                    <div class="relative flex-1 rounded-2xl bg-slate-50/80 dark:bg-[#090d16]/85 border border-slate-200/80 dark:border-white/5 p-3 sm:p-4 flex items-center justify-center min-h-[480px] overflow-hidden">
+                        <!-- Sutil grid decorativo de fondo -->
+                        <div class="pointer-events-none absolute inset-0 opacity-[0.04] dark:opacity-[0.06]" style="background-image: radial-gradient(#94a3b8 1px, transparent 1px); background-size: 22px 22px;"></div>
+                        <div id="mapa-svg-stage" class="relative z-10 w-full flex items-center justify-center"></div>
+                        <!-- Tooltip flotante -->
+                        <div id="mapa-tooltip" class="hidden pointer-events-none absolute z-30 min-w-[195px] px-3.5 py-2.5 rounded-2xl bg-white/95 dark:bg-[#111827]/95 backdrop-blur-xl border border-slate-200 dark:border-white/15 shadow-2xl"></div>
+                    </div>
+
+                    <!-- Barra Inspector inferior -->
+                    <div id="mapa-inspector" class="px-4 py-3 rounded-2xl bg-slate-100/80 dark:bg-black/30 border border-slate-200/70 dark:border-white/5"></div>
                 </div>
             </div>
         </div>
 
-        <!-- ==================== VISTA 3: MAPA ZONAS PBA ==================== -->
-        <div id="view-mapa" class="hidden flex-col gap-5">
-            <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
-                <!-- Buscador de Partido / Región -->
-                <div class="xl:col-span-4 glass-panel rounded-3xl p-5 shadow-xl flex flex-col gap-4">
-                    <div>
-                        <h2 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Buscador de Zona y Región</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Escribí un partido, localidad o número de región sanitaria para saber a qué Zona corresponde.</p>
-                    </div>
-                    <div class="relative">
-                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">search</span>
-                        <input type="text" id="mapa-search-input" placeholder="Ej: La Plata, Morón, Bahía Blanca, VI..." class="w-full h-11 pl-11 pr-4 rounded-xl bg-slate-50 dark:bg-black/25 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500">
-                    </div>
-
-                    <!-- Tarjetas de resumen Zonas -->
-                    <div class="grid grid-cols-3 gap-2 text-center">
-                        <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
-                            <p class="text-[10px] font-black text-emerald-500 uppercase">ZONA I</p>
-                            <p class="text-[10px] font-bold text-slate-500 dark:text-slate-300 mt-0.5">I, III, V, VI</p>
+        <!-- ==================== VISTA 3: DASHBOARD DE FACTURACIÓN (CON CONTRASEÑA) ==================== -->
+        <div id="view-facturacion" class="hidden flex-col gap-5">
+            <!-- Sub-header de Dashboard de Facturación -->
+            <div class="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <button type="button" data-back-ordenes class="px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0">
+                        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+                        Órdenes
+                    </button>
+                    <div class="flex items-center gap-2 min-w-0">
+                        <div class="size-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[18px]">monitoring</span>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/25">
-                            <p class="text-[10px] font-black text-blue-500 uppercase">ZONA II</p>
-                            <p class="text-[10px] font-bold text-slate-500 dark:text-slate-300 mt-0.5">II, IV, VII, VIII, IX, X, XII</p>
-                        </div>
-                        <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25">
-                            <p class="text-[10px] font-black text-purple-500 uppercase">ZONA III</p>
-                            <p class="text-[10px] font-bold text-slate-500 dark:text-slate-300 mt-0.5">XI</p>
+                        <div class="min-w-0">
+                            <h2 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white truncate">Dashboard de Facturación</h2>
+                            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 hidden xl:block">Ejecución financiera, remitos, facturas y cupos</p>
                         </div>
                     </div>
-
-                    <!-- Resultados de regiones -->
-                    <div id="mapa-regiones-list" class="flex-1 overflow-y-auto custom-scroll max-h-[460px] space-y-2.5 pr-1"></div>
                 </div>
 
-                <!-- Imagen del Mapa Oficial -->
-                <div class="xl:col-span-8 glass-panel rounded-3xl p-5 shadow-xl flex flex-col gap-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Mapa Oficial de Regiones Sanitarias — PBA</h3>
-                        <a href="assets/mapa-zonas-pba.webp" target="_blank" class="px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-colors">
-                            <span class="material-symbols-outlined text-[15px]">open_in_new</span>
-                            Abrir Grande
-                        </a>
+                <!-- Sub-pestañas dentro del Dashboard -->
+                <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-black/30 border border-slate-200 dark:border-white/5 shrink-0">
+                    <button type="button" data-fact-tab="resumen" class="fact-tab-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-indigo-600 text-white shadow-sm cursor-pointer transition-all whitespace-nowrap">Resumen</button>
+                    <button type="button" data-fact-tab="detalle" class="fact-tab-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer transition-all whitespace-nowrap">Facturación por OC</button>
+                    <button type="button" data-fact-tab="cupos" class="fact-tab-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer transition-all whitespace-nowrap">Cupos por Zona</button>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="btn-fact-to-config" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider items-center gap-1 transition-all cursor-pointer whitespace-nowrap" title="Configuración de Supervisor">
+                        <span class="material-symbols-outlined text-[15px]">settings</span>
+                        Configurar
+                    </button>
+                    <button type="button" id="btn-lock-facturacion" class="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white border border-rose-500/25 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap" title="Bloquear dashboard">
+                        <span class="material-symbols-outlined text-[15px]">lock</span>
+                        Bloquear
+                    </button>
+                </div>
+            </div>
+
+            <!-- SUB-VISTA 3A: RESUMEN FINANCIERO -->
+            <div id="fact-subview-resumen" class="flex flex-col gap-5">
+                <section id="fact-kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3"></section>
+
+                <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <!-- Avance por Zona -->
+                    <div class="lg:col-span-7 glass-panel rounded-3xl p-5 shadow-xl flex flex-col gap-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 class="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">Ejecución Financiera por Zona</h3>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Comparativa entre monto adjudicado, órdenes emitidas, entregas en remitos y facturación.</p>
+                            </div>
+                        </div>
+                        <div id="fact-zonas-breakdown" class="space-y-4"></div>
                     </div>
-                    <div class="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white">
-                        <img src="assets/mapa-zonas-pba.webp" alt="Mapa Regiones Sanitarias Buenos Aires" class="w-full h-auto block">
+
+                    <!-- Distribución por Estado y Facturación -->
+                    <div class="lg:col-span-5 glass-panel rounded-3xl p-5 shadow-xl flex flex-col gap-4">
+                        <div>
+                            <h3 class="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">Estado de Órdenes y Facturación</h3>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Resumen por estado operativo y avance de comprobantes.</p>
+                        </div>
+                        <div id="fact-estados-breakdown" class="space-y-3 flex-1"></div>
+                    </div>
+                </section>
+
+                <!-- Evolución Mensual -->
+                <section class="glass-panel rounded-3xl p-5 shadow-xl flex flex-col gap-4">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                            <h3 class="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">Evolución Mensual de Órdenes de Compra</h3>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Monto total y cantidad de OCs agrupadas por mes de emisión.</p>
+                        </div>
+                    </div>
+                    <div id="fact-mensual-chart" class="w-full"></div>
+                </section>
+            </div>
+
+            <!-- SUB-VISTA 3B: DETALLE DE FACTURACIÓN POR OC -->
+            <div id="fact-subview-detalle" class="hidden flex-col gap-4">
+                <div class="glass-panel rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5">
+                    <div class="relative flex-1 min-w-[210px]">
+                        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
+                        <input type="text" id="fact-detalle-search" placeholder="Buscar OC, hospital, factura, remito, PRD..." class="w-full h-10 pl-9 pr-4 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-indigo-500">
+                    </div>
+                    <select id="fact-detalle-zona" class="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
+                        <option value="todas">Todas las Zonas</option>
+                        <option value="ZONA 1">Zona 1</option>
+                        <option value="ZONA 2">Zona 2</option>
+                        <option value="ZONA 3">Zona 3</option>
+                    </select>
+                    <select id="fact-detalle-estado" class="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
+                        <option value="todos">Todas las OCs</option>
+                        <option value="facturada">Con Factura</option>
+                        <option value="pendiente">Sin Factura</option>
+                        <option value="remito_sin_factura">Con Remito sin Factura</option>
+                    </select>
+                </div>
+
+                <div class="glass-panel rounded-2xl shadow-xl overflow-hidden">
+                    <div class="overflow-x-auto custom-scroll">
+                        <table class="w-full text-left border-collapse min-w-[980px]">
+                            <thead class="bg-slate-100/90 dark:bg-slate-900/80 border-b border-slate-200 dark:border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <tr>
+                                    <th class="py-3.5 px-4">Fecha</th>
+                                    <th class="py-3.5 px-4">N° OC</th>
+                                    <th class="py-3.5 px-4">Unidad Ejecutora</th>
+                                    <th class="py-3.5 px-4">Zona</th>
+                                    <th class="py-3.5 px-4 text-right">Monto OC</th>
+                                    <th class="py-3.5 px-4">Remitos</th>
+                                    <th class="py-3.5 px-4">Facturas / PRD</th>
+                                    <th class="py-3.5 px-4">Estado Fact.</th>
+                                    <th class="py-3.5 px-4 text-right">Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fact-detalle-tbody" class="divide-y divide-slate-200/70 dark:divide-white/5 text-xs"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUB-VISTA 3C: CUPOS POR ZONA -->
+            <div id="fact-subview-cupos" class="hidden flex-col gap-5">
+                <div class="glass-panel rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col gap-5">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-black uppercase tracking-wider text-slate-900 dark:text-white">Control de Cupos por Zona — Licitación 614-0685-LPU26</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Comparativa en tiempo real entre <strong>Pedido en Órdenes de Compra</strong> y <strong>Entregado en Remitos</strong> frente a las cantidades adjudicadas.</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-nowrap shrink-0">
+                            <button type="button" data-cupo-zona="todas" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white cursor-pointer whitespace-nowrap">Todas</button>
+                            <button type="button" data-cupo-zona="ZONA 1" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer whitespace-nowrap">Zona 1</button>
+                            <button type="button" data-cupo-zona="ZONA 2" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer whitespace-nowrap">Zona 2</button>
+                            <button type="button" data-cupo-zona="ZONA 3" class="cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer whitespace-nowrap">Zona 3</button>
+                        </div>
+                    </div>
+
+                    <div id="cupos-summary-cards" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"></div>
+
+                    <div class="overflow-x-auto custom-scroll rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <table class="w-full text-left border-collapse min-w-[840px]">
+                            <thead class="bg-slate-100 dark:bg-slate-900/90 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <tr>
+                                    <th class="py-3 px-2.5 whitespace-nowrap">Zona</th>
+                                    <th class="py-3 px-2 text-center whitespace-nowrap">Reng.</th>
+                                    <th class="py-3 px-2.5">Producto</th>
+                                    <th class="py-3 px-2.5 text-right whitespace-nowrap">Precio Unit.</th>
+                                    <th class="py-3 px-2 text-center whitespace-nowrap">Adj.</th>
+                                    <th class="py-3 px-2 text-center bg-blue-500/10 text-blue-600 dark:text-blue-400 whitespace-nowrap">Ped. OC</th>
+                                    <th class="py-3 px-2 text-center bg-blue-500/5 text-blue-600 dark:text-blue-400 whitespace-nowrap">Saldo OC</th>
+                                    <th class="py-3 px-2 text-center bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 whitespace-nowrap">Entr. RTO</th>
+                                    <th class="py-3 px-2 text-center bg-emerald-500/5 text-emerald-600 dark:text-emerald-400 whitespace-nowrap">Saldo RTO</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cupos-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== VISTA 4: CONFIGURACIÓN DE SUPERVISOR (EXCLUSIVO SUPERVISOR) ==================== -->
+        <div id="view-supervisor-config" class="hidden flex-col gap-5">
+            <!-- Sub-header -->
+            <div class="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <button type="button" data-back-ordenes class="px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer">
+                        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+                        Órdenes
+                    </button>
+                    <div class="flex items-center gap-2.5">
+                        <div class="size-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 flex items-center justify-center">
+                            <span class="material-symbols-outlined text-[18px]">admin_panel_settings</span>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Configuración de Supervisor</h2>
+                            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Control de seguridad y parámetros del módulo Órdenes de Compra</p>
+                        </div>
+                    </div>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[14px]">verified_user</span>
+                    Modo Supervisor Activo
+                </span>
+            </div>
+
+            <!-- Grid de Paneles de Configuración -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Columna 1: Contraseña del Dashboard de Facturación -->
+                <div class="lg:col-span-6 glass-panel rounded-3xl p-6 shadow-xl flex flex-col gap-5">
+                    <div class="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-white/5 pb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="size-11 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-[22px]">key</span>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Contraseña Dashboard de Facturación</h3>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Define la clave requerida para abrir el Dashboard de Facturación.</p>
+                            </div>
+                        </div>
+                        <span id="cfg-pass-status" class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/30 shrink-0">Por defecto (1234)</span>
+                    </div>
+
+                    <form id="form-supervisor-pass" class="space-y-4">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Nueva Contraseña *</label>
+                            <div class="relative">
+                                <input type="password" id="cfg-new-pass" required minlength="4" maxlength="32" autocomplete="new-password" placeholder="Mínimo 4 caracteres (números o letras)" class="w-full h-11 pl-4 pr-11 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/35 focus:border-indigo-500">
+                                <button type="button" data-toggle-pass="cfg-new-pass" class="absolute right-2.5 top-1/2 -translate-y-1/2 size-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                                    <span class="material-symbols-outlined text-[18px]">visibility</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Confirmar Nueva Contraseña *</label>
+                            <div class="relative">
+                                <input type="password" id="cfg-confirm-pass" required minlength="4" maxlength="32" autocomplete="new-password" placeholder="Repetí la nueva contraseña" class="w-full h-11 pl-4 pr-11 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-sm font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/35 focus:border-indigo-500">
+                                <button type="button" data-toggle-pass="cfg-confirm-pass" class="absolute right-2.5 top-1/2 -translate-y-1/2 size-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                                    <span class="material-symbols-outlined text-[18px]">visibility</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <p id="cfg-pass-feedback" class="hidden text-xs font-bold"></p>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <button type="button" id="btn-reset-cfg-pass" class="px-3.5 py-2.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-amber-500 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer">
+                                <span class="material-symbols-outlined text-[16px]">restart_alt</span>
+                                Restablecer a 1234
+                            </button>
+                            <button type="submit" id="btn-save-cfg-pass" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition-all active:scale-95 cursor-pointer">
+                                <span class="material-symbols-outlined text-[17px]">save</span>
+                                Guardar Contraseña
+                            </button>
+                        </div>
+                    </form>
+
+                    <div id="cfg-pass-meta" class="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-100/70 dark:bg-black/25 border border-slate-200/70 dark:border-white/5 rounded-xl px-3.5 py-2.5">
+                        Contraseña almacenada con hash criptográfico en Firestore.
+                    </div>
+                </div>
+
+                <!-- Columna 2: Políticas de Acceso y Sesión + Valores por Defecto -->
+                <div class="lg:col-span-6 flex flex-col gap-5">
+                    <!-- Políticas de Acceso -->
+                    <div class="glass-panel rounded-3xl p-6 shadow-xl flex flex-col gap-4">
+                        <div class="flex items-center gap-3 border-b border-slate-200 dark:border-white/5 pb-3.5">
+                            <div class="size-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-[20px]">shield_lock</span>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Políticas de Acceso</h3>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400">Cómo se comporta el bloqueo y la visibilidad del Dashboard de Facturación.</p>
+                            </div>
+                        </div>
+
+                        <label class="flex items-start justify-between gap-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-black/25 border border-slate-200/80 dark:border-white/5 cursor-pointer">
+                            <div>
+                                <p class="text-xs font-black text-slate-900 dark:text-white">Recordar desbloqueo durante la sesión</p>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Si está desactivado, se pedirá la contraseña cada vez que se abra el Dashboard de Facturación.</p>
+                            </div>
+                            <input type="checkbox" id="cfg-remember-session" checked class="mt-1 size-5 accent-emerald-500 rounded cursor-pointer shrink-0">
+                        </label>
+
+                        <label class="flex items-start justify-between gap-4 p-3.5 rounded-2xl bg-slate-50 dark:bg-black/25 border border-slate-200/80 dark:border-white/5 cursor-pointer">
+                            <div>
+                                <p class="text-xs font-black text-slate-900 dark:text-white">Mostrar botón "Dashboard Facturación" a todos</p>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Visible en la barra de filtros (siempre protegido por contraseña). Desactivalo para ocultarlo a operarios.</p>
+                            </div>
+                            <input type="checkbox" id="cfg-show-fact-btn-all" checked class="mt-1 size-5 accent-emerald-500 rounded cursor-pointer shrink-0">
+                        </label>
+
+                        <div class="flex justify-end">
+                            <button type="button" id="btn-save-cfg-policies" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all cursor-pointer">
+                                <span class="material-symbols-outlined text-[16px]">check</span>
+                                Guardar Políticas
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Valores por Defecto Licitación -->
+                    <div class="glass-panel rounded-3xl p-6 shadow-xl flex flex-col gap-4">
+                        <div class="flex items-center gap-3 border-b border-slate-200 dark:border-white/5 pb-3.5">
+                            <div class="size-10 rounded-2xl bg-blue-500/15 border border-blue-500/30 text-blue-500 flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-[20px]">tune</span>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Valores por Defecto (Nueva Orden)</h3>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400">Se precargan automáticamente al crear una nueva Orden de Compra.</p>
+                            </div>
+                        </div>
+
+                        <form id="form-supervisor-defaults" class="space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="sm:col-span-2">
+                                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Proceso de Compra</label>
+                                    <input type="text" id="cfg-def-proceso" placeholder="614-0685-LPU26" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">SUC por defecto</label>
+                                    <input type="text" id="cfg-def-suc" placeholder="FCA" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white uppercase outline-none focus:border-blue-500">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">N° Expediente por defecto</label>
+                                <input type="text" id="cfg-def-expediente" placeholder="EX-2026-23251332- -GDEBA-DPINYPOPCGP" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500">
+                            </div>
+                            <div class="flex items-center justify-between gap-2 pt-1">
+                                <a href="../supervisor/gestion-usuarios.html" class="text-[11px] font-black uppercase tracking-wider text-blue-500 hover:text-blue-400 flex items-center gap-1">
+                                    <span class="material-symbols-outlined text-[16px]">manage_accounts</span>
+                                    Gestionar Usuarios y Roles
+                                </a>
+                                <button type="submit" id="btn-save-cfg-defaults" class="px-4 py-2 rounded-xl bg-villalba-blue hover:bg-blue-600 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer">
+                                    <span class="material-symbols-outlined text-[16px]">save</span>
+                                    Guardar Valores
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             </div>
@@ -303,6 +732,58 @@
         <option value="103-DIRECCION DE HOSPITALES-DIRECCION DEL HOSPITAL"></option>
         <option value="99-MINISTERIO DE SALUD - SEDE CENTRAL - -SUBSECRETARIA DE ATENCION DE LA SALUD DE LAS PERSONAS"></option>
     </datalist>
+
+    <!-- ==================== DRAWER DESLIZABLE: DETALLE DE ORDEN DE COMPRA ==================== -->
+    <div id="drawer-oc-detail" class="fixed inset-0 z-[90] hidden">
+        <div id="drawer-oc-backdrop" class="absolute inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity"></div>
+        <aside class="absolute inset-y-0 right-0 w-full max-w-3xl bg-white dark:bg-[#111827] border-l border-slate-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-3 shrink-0 bg-slate-50/90 dark:bg-[#0b0f19]/90">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-emerald-500 text-[20px]">receipt_long</span>
+                    <span id="drawer-oc-subtitle" class="text-xs font-black uppercase tracking-widest text-slate-600 dark:text-slate-300 truncate">Detalle de Orden de Compra</span>
+                </div>
+                <button type="button" id="btn-close-drawer" class="size-8 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-500 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer" title="Cerrar (Esc)">
+                    <span class="material-symbols-outlined text-[18px]">close</span>
+                </button>
+            </div>
+            <div id="oc-detail-content" class="flex-1 overflow-y-auto custom-scroll p-5 sm:p-6 flex flex-col gap-6">
+                <!-- Renderizado dinámico -->
+            </div>
+        </aside>
+    </div>
+
+    <!-- ==================== MODAL 0: CONTRASEÑA DASHBOARD DE FACTURACIÓN ==================== -->
+    <div id="modal-facturacion-auth" class="fixed inset-0 z-[110] bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4">
+        <div id="modal-facturacion-card" class="bg-white dark:bg-[#161e2a] border border-slate-200 dark:border-white/10 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden">
+            <div class="px-6 pt-6 pb-4 flex flex-col items-center text-center">
+                <div class="size-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 flex items-center justify-center mb-3 shadow-lg shadow-indigo-500/10">
+                    <span class="material-symbols-outlined text-3xl">lock</span>
+                </div>
+                <h3 class="text-base font-black uppercase tracking-wider text-slate-900 dark:text-white">Dashboard de Facturación</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Ingresá la contraseña de acceso para visualizar los datos financieros.</p>
+            </div>
+            <form id="form-facturacion-auth" class="px-6 pb-6 space-y-4">
+                <div class="relative">
+                    <input type="password" id="input-facturacion-pass" required autocomplete="off" placeholder="Contraseña..." class="w-full h-12 pl-4 pr-11 rounded-2xl bg-slate-50 dark:bg-black/35 border border-slate-200 dark:border-white/10 text-center font-mono text-base font-black tracking-[0.25em] text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500">
+                    <button type="button" data-toggle-pass="input-facturacion-pass" class="absolute right-3 top-1/2 -translate-y-1/2 size-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">visibility</span>
+                    </button>
+                </div>
+
+                <p id="facturacion-auth-error" class="hidden text-center text-xs font-black text-rose-500">Contraseña incorrecta. Intentá nuevamente.</p>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" data-close-modal="modal-facturacion-auth" class="flex-1 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-black uppercase tracking-wider cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="btn-submit-facturacion-auth" class="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95">
+                        <span class="material-symbols-outlined text-[17px]">lock_open</span>
+                        Ingresar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <!-- ==================== MODAL 1: NUEVA / EDITAR ORDEN DE COMPRA ==================== -->
     <div id="modal-oc" class="fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -564,6 +1045,6 @@
     </div>
 
     <script type="module" src="../js/global-sidebar.js?v=1.3"></script>
-    <script type="module" src="js/app.js?v=2.0"></script>
+    <script type="module" src="js/app.js?v=3.1"></script>
 </body>
 </html>

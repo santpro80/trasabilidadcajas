@@ -1,7 +1,7 @@
 // app.js - Módulo Órdenes de Compra (Ministerio de Salud PBA)
 import {
     auth, db, onAuthStateChanged,
-    doc, getDoc, collection, query, orderBy, onSnapshot,
+    doc, getDoc, setDoc, collection, query, orderBy, onSnapshot,
     addDoc, updateDoc, deleteDoc, serverTimestamp
 } from '../../supervisor/js/firebase-config.js';
 import {
@@ -13,27 +13,125 @@ import {
 } from './onedrive-oc.js';
 import {
     MINISTERIO_DEFAULTS,
-    REGIONES_SANITARIAS,
     CATALOGO_RENGLONES,
+    ZONAS_RESUMEN,
     getZonaByRegion,
     getRenglonesByZona,
     findRenglonByNumber
 } from './ministerio-data.js';
+import { createInteractivePbaMap } from './mapa-pba.js?v=2.0';
 
+// --- Hash SHA-256 determinístico en JS puro (funciona en HTTPS, localhost y HTTP LAN) ---
+function sha256Hex(ascii) {
+    const rightRotate = (value, amount) => (value >>> amount) | (value << (32 - amount));
+    const maxWord = Math.pow(2, 32);
+    let result = '';
+    const words = [];
+    const bytes = new TextEncoder().encode(String(ascii));
+    const bitLen = bytes.length * 8;
+
+    const hash = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+    ];
+    const k = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+
+    for (let i = 0; i < bytes.length; i++) {
+        words[i >> 2] |= bytes[i] << ((3 - (i % 4)) * 8);
+    }
+    words[bytes.length >> 2] |= 0x80 << ((3 - (bytes.length % 4)) * 8);
+    words[(((bytes.length + 8) >> 6) << 4) + 14] = Math.floor(bitLen / maxWord);
+    words[(((bytes.length + 8) >> 6) << 4) + 15] = bitLen >>> 0;
+
+    const w = new Array(64);
+    for (let j = 0; j < words.length; j += 16) {
+        let a = hash[0], b = hash[1], c = hash[2], d = hash[3];
+        let e = hash[4], f = hash[5], g = hash[6], h = hash[7];
+
+        for (let i = 0; i < 64; i++) {
+            if (i < 16) {
+                w[i] = words[j + i] | 0;
+            } else {
+                const s0 = rightRotate(w[i - 15], 7) ^ rightRotate(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+                const s1 = rightRotate(w[i - 2], 17) ^ rightRotate(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+                w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+            }
+            const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+            const ch = (e & f) ^ ((~e) & g);
+            const temp1 = (h + S1 + ch + k[i] + w[i]) | 0;
+            const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const temp2 = (S0 + maj) | 0;
+
+            h = g; g = f; f = e; e = (d + temp1) | 0;
+            d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+        }
+        hash[0] = (hash[0] + a) | 0; hash[1] = (hash[1] + b) | 0;
+        hash[2] = (hash[2] + c) | 0; hash[3] = (hash[3] + d) | 0;
+        hash[4] = (hash[4] + e) | 0; hash[5] = (hash[5] + f) | 0;
+        hash[6] = (hash[6] + g) | 0; hash[7] = (hash[7] + h) | 0;
+    }
+
+    for (let i = 0; i < hash.length; i++) {
+        result += (hash[i] >>> 0).toString(16).padStart(8, '0');
+    }
+    return result;
+}
+
+const PASS_SALT = 'villalba_oc_facturacion_v1::';
+const hashBillingPassword = (plain) => sha256Hex(PASS_SALT + String(plain || ''));
+const DEFAULT_BILLING_PASS = '1234';
+const DEFAULT_BILLING_HASH = hashBillingPassword(DEFAULT_BILLING_PASS);
+const SESSION_UNLOCK_KEY = 'oc_fact_unlock_hash_v1';
+const CONFIG_DOC_PATH = ['system', 'ordenes_compra_config'];
+
+// --- Estado global ---
 let currentUser = null;
 let currentUserName = 'Usuario';
-let isAdmin = false; // Supervisor/Admin ve todo; Operario solo ve lo suyo. NUNCA se expone el rol en la UI.
+let isAdmin = false; // Supervisor/Admin ve todo; Operario solo ve lo suyo. NUNCA se expone el rol al operario en la UI.
 
 let allOrders = [];
 let selectedOrderId = null;
-let activeTab = 'ordenes';
+let activeView = 'ordenes'; // 'ordenes' | 'mapa' | 'facturacion' | 'config'
+let activeFactTab = 'resumen'; // 'resumen' | 'detalle' | 'cupos'
+
 let filterEstado = 'todos';
 let filterZona = 'todas';
 let filterCupoZona = 'todas';
 let searchTerm = '';
-let mapaSearchTerm = '';
+
+// Filtros internos de Facturación por OC
+let factDetalleSearch = '';
+let factDetalleZona = 'todas';
+let factDetalleEstado = 'todos';
+
 let unsubscribeOrders = null;
+let unsubscribeConfig = null;
 let currentViewerBlobUrl = null;
+let pbaMapController = null;
+
+// Estado de configuración (sincronizado con Firestore system/ordenes_compra_config)
+let moduleConfig = {
+    facturacionPassHash: DEFAULT_BILLING_HASH,
+    isDefaultPassword: true,
+    rememberSession: true,
+    showFactBtnToAll: true,
+    defaultProceso: MINISTERIO_DEFAULTS.proceso,
+    defaultExpediente: MINISTERIO_DEFAULTS.expediente,
+    defaultSuc: MINISTERIO_DEFAULTS.suc,
+    passUpdatedBy: '',
+    passUpdatedAt: ''
+};
+let facturacionUnlocked = false;
 
 // Drafts de renglones dentro de modales
 let ocRenglonesDraft = [];
@@ -90,9 +188,38 @@ const formatDateShort = (dateStr) => {
     return dateStr;
 };
 
+const MONTH_SHORT_ES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+const formatMonthTag = (dateStr) => {
+    if (!dateStr) return '';
+    const parts = String(dateStr).split('-');
+    if (parts.length >= 2) {
+        const m = parseInt(parts[1], 10);
+        if (m >= 1 && m <= 12) return `${MONTH_SHORT_ES[m - 1]} ${parts[0]}`;
+    }
+    return '';
+};
+
+const formatDateTimeAR = (isoStr) => {
+    if (!isoStr) return '';
+    try {
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return '';
+        return d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+    } catch (_) {
+        return '';
+    }
+};
+
 const formatCurrency = (val) => {
     const num = Number(val) || 0;
     return '$ ' + num.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+};
+
+const formatCurrencyCompact = (val) => {
+    const num = Number(val) || 0;
+    if (Math.abs(num) >= 1_000_000_000) return `$ ${(num / 1_000_000_000).toFixed(2)}B`;
+    if (Math.abs(num) >= 1_000_000) return `$ ${(num / 1_000_000).toFixed(1)}M`;
+    return formatCurrency(num);
 };
 
 const formatBytes = (bytes) => {
@@ -144,7 +271,7 @@ const getFileIconInfo = (mimeType = '', fileName = '') => {
 };
 
 /**
- * Filtra remitos visibles para el usuario actual:
+ * Filtra remitos visibles para el usuario actual en la vista principal:
  * - Admin/Supervisor ve todos.
  * - Operario solo ve los remitos que él mismo subió (o aquellos que contienen documentos subidos por él).
  */
@@ -161,6 +288,154 @@ const getVisibleRemitosForOrder = (order) => {
         }));
 };
 
+// --- Seguridad / Desbloqueo del Dashboard de Facturación ---
+const isFacturacionUnlocked = () => {
+    if (facturacionUnlocked) return true;
+    if (moduleConfig.rememberSession) {
+        try {
+            const saved = sessionStorage.getItem(SESSION_UNLOCK_KEY);
+            if (saved && saved === moduleConfig.facturacionPassHash) {
+                facturacionUnlocked = true;
+                return true;
+            }
+        } catch (_) {}
+    }
+    return false;
+};
+
+const updateFacturacionLockUI = () => {
+    const lockIcon = document.getElementById('facturacion-lock-icon');
+    const btnOpen = document.getElementById('btn-open-facturacion');
+    const unlocked = isFacturacionUnlocked();
+
+    if (lockIcon) {
+        lockIcon.textContent = unlocked ? 'lock_open' : 'lock';
+    }
+    if (btnOpen) {
+        const shouldShow = isAdmin || moduleConfig.showFactBtnToAll !== false;
+        btnOpen.classList.toggle('hidden', !shouldShow);
+        btnOpen.classList.toggle('flex', shouldShow);
+    }
+};
+
+const lockFacturacion = (notify = true) => {
+    facturacionUnlocked = false;
+    try {
+        sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    } catch (_) {}
+    updateFacturacionLockUI();
+    if (activeView === 'facturacion') {
+        switchView('ordenes');
+    }
+    if (notify) showToast('Dashboard de Facturación bloqueado', 'info');
+};
+
+const requestFacturacionAccess = () => {
+    if (!isAdmin && moduleConfig.showFactBtnToAll === false) return;
+    if (isFacturacionUnlocked()) {
+        switchView('facturacion');
+        return;
+    }
+
+    const input = document.getElementById('input-facturacion-pass');
+    const errEl = document.getElementById('facturacion-auth-error');
+    if (input) {
+        input.value = '';
+        input.type = 'password';
+    }
+    errEl?.classList.add('hidden');
+    openModal('modal-facturacion-auth');
+    setTimeout(() => input?.focus(), 60);
+};
+
+// --- Navegación entre vistas ---
+const switchView = (viewName) => {
+    if (viewName === 'config' && !isAdmin) return;
+    if (viewName === 'facturacion' && !isFacturacionUnlocked()) {
+        requestFacturacionAccess();
+        return;
+    }
+
+    // Si salimos de Facturación y no está activado "recordar sesión", re-bloquear
+    if (activeView === 'facturacion' && viewName !== 'facturacion' && !moduleConfig.rememberSession) {
+        facturacionUnlocked = false;
+        try { sessionStorage.removeItem(SESSION_UNLOCK_KEY); } catch (_) {}
+        updateFacturacionLockUI();
+    }
+
+    activeView = viewName;
+
+    const mapViews = {
+        ordenes: 'view-ordenes',
+        mapa: 'view-mapa',
+        facturacion: 'view-facturacion',
+        config: 'view-supervisor-config'
+    };
+
+    Object.entries(mapViews).forEach(([key, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const active = key === viewName;
+        el.classList.toggle('hidden', !active);
+        el.classList.toggle('flex', active);
+    });
+
+    // Marcar botón de configuración si estamos en config
+    const btnCfg = document.getElementById('btn-supervisor-config');
+    if (btnCfg && isAdmin) {
+        btnCfg.classList.toggle('bg-indigo-600', viewName === 'config');
+        btnCfg.classList.toggle('text-white', viewName === 'config');
+    }
+
+    if (viewName === 'mapa' && pbaMapController) {
+        pbaMapController.render();
+    }
+    if (viewName === 'facturacion') {
+        renderFacturacionDashboard();
+    }
+    if (viewName === 'config' && isAdmin) {
+        renderSupervisorConfigUI();
+    }
+};
+
+const switchFactTab = (tabName) => {
+    activeFactTab = tabName;
+    ['resumen', 'detalle', 'cupos'].forEach(t => {
+        const el = document.getElementById(`fact-subview-${t}`);
+        if (!el) return;
+        el.classList.toggle('hidden', t !== tabName);
+        el.classList.toggle('flex', t === tabName);
+    });
+
+    document.querySelectorAll('.fact-tab-btn').forEach(btn => {
+        const active = btn.dataset.factTab === tabName;
+        btn.className = active
+            ? 'fact-tab-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-indigo-600 text-white shadow-sm cursor-pointer transition-all'
+            : 'fact-tab-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer transition-all';
+    });
+
+    renderFacturacionDashboard();
+};
+
+// --- Drawer de Detalle de Orden ---
+const openOrderDrawer = (orderId) => {
+    selectedOrderId = orderId;
+    const order = allOrders.find(o => o.id === orderId);
+    if (!order) return;
+
+    const drawer = document.getElementById('drawer-oc-detail');
+    const sub = document.getElementById('drawer-oc-subtitle');
+    if (sub) sub.textContent = `Orden ${order.numero || ''}`;
+    drawer?.classList.remove('hidden');
+    document.body.classList.add('overflow-hidden');
+    renderOrderDetail();
+};
+
+const closeOrderDrawer = () => {
+    document.getElementById('drawer-oc-detail')?.classList.add('hidden');
+    document.body.classList.remove('overflow-hidden');
+};
+
 // --- Visor / Descarga ---
 const closeViewer = () => {
     closeModal('modal-viewer');
@@ -170,6 +445,19 @@ const closeViewer = () => {
         URL.revokeObjectURL(currentViewerBlobUrl);
         currentViewerBlobUrl = null;
     }
+};
+
+const openStaticImageViewer = (src, title) => {
+    const titleEl = document.getElementById('viewer-title');
+    const bodyEl = document.getElementById('viewer-body');
+    const dlBtn = document.getElementById('viewer-download-btn');
+    if (!titleEl || !bodyEl || !dlBtn) return;
+
+    titleEl.textContent = title;
+    dlBtn.href = src;
+    dlBtn.download = title.replace(/\s+/g, '_') + '.webp';
+    bodyEl.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(title)}" class="max-w-full max-h-full object-contain p-4 bg-white rounded-xl">`;
+    openModal('modal-viewer');
 };
 
 const openFileDocument = async (fileMeta, forceDownload = false) => {
@@ -243,33 +531,7 @@ const openFileDocument = async (fileMeta, forceDownload = false) => {
     }
 };
 
-// --- Pestañas ---
-const switchTab = (tabName) => {
-    if (tabName === 'cupos' && !isAdmin) return;
-    activeTab = tabName;
-
-    document.getElementById('view-ordenes')?.classList.toggle('hidden', tabName !== 'ordenes');
-    document.getElementById('view-ordenes')?.classList.toggle('flex', tabName === 'ordenes');
-
-    document.getElementById('view-cupos')?.classList.toggle('hidden', tabName !== 'cupos');
-    document.getElementById('view-cupos')?.classList.toggle('flex', tabName === 'cupos');
-
-    document.getElementById('view-mapa')?.classList.toggle('hidden', tabName !== 'mapa');
-    document.getElementById('view-mapa')?.classList.toggle('flex', tabName === 'mapa');
-
-    document.querySelectorAll('.main-tab-btn').forEach(btn => {
-        if (btn.id === 'tab-btn-cupos' && !isAdmin) return;
-        const isActive = btn.dataset.tab === tabName;
-        btn.className = isActive
-            ? 'main-tab-btn px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 bg-emerald-600 text-white shadow-md cursor-pointer transition-all'
-            : 'main-tab-btn px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer transition-all';
-    });
-
-    if (tabName === 'cupos') renderCuposView();
-    if (tabName === 'mapa') renderMapaRegiones();
-};
-
-// --- KPIs ---
+// --- KPIs (Vista Principal) ---
 const updateKPIs = () => {
     const total = allOrders.length;
     const pendientes = allOrders.filter(o => o.estado === 'Pendiente' || o.estado === 'Parcial').length;
@@ -302,7 +564,7 @@ const updateKPIs = () => {
     }
 };
 
-// --- Listado de Órdenes ---
+// --- Listado por Líneas (Tabla) ---
 const getFilteredOrders = () => {
     const term = searchTerm.trim().toLowerCase();
     return allOrders.filter(order => {
@@ -311,12 +573,19 @@ const getFilteredOrders = () => {
         if (filterZona !== 'todas' && filterZona !== 'sin_zona' && order.zona !== filterZona) return false;
         if (!term) return true;
 
+        const renglonesMatch = (Array.isArray(order.renglones) ? order.renglones : []).some(r =>
+            String(r.renglon || '').includes(term) ||
+            (r.producto || '').toLowerCase().includes(term)
+        );
+        if (renglonesMatch) return true;
+
         const inOrder =
             (order.numero || '').toLowerCase().includes(term) ||
             (order.unidadEjecutora || order.proveedor || '').toLowerCase().includes(term) ||
             (order.proceso || '').toLowerCase().includes(term) ||
             (order.expediente || '').toLowerCase().includes(term) ||
             (order.zona || '').toLowerCase().includes(term) ||
+            (order.regionSanitaria || '').toLowerCase().includes(term) ||
             (order.suc || '').toLowerCase().includes(term) ||
             (order.nPrd || '').toLowerCase().includes(term) ||
             (order.observaciones || '').toLowerCase().includes(term);
@@ -338,90 +607,183 @@ const getFilteredOrders = () => {
     });
 };
 
-const renderOrderList = () => {
-    const container = document.getElementById('oc-list-container');
-    const countEl = document.getElementById('oc-list-count');
-    const filtered = getFilteredOrders();
+const renderOrderTable = () => {
+    const tbody = document.getElementById('oc-table-tbody');
+    const countText = document.getElementById('oc-list-count-text');
+    const clearBtn = document.getElementById('btn-clear-oc-filters');
+    if (!tbody) return;
 
-    countEl.textContent = filtered.length;
+    const filtered = getFilteredOrders();
+    const hasFilters = Boolean(searchTerm.trim() || filterZona !== 'todas' || filterEstado !== 'todos');
+
+    if (countText) {
+        countText.textContent = `Mostrando ${filtered.length} de ${allOrders.length} ${allOrders.length === 1 ? 'orden' : 'órdenes'}`;
+    }
+    clearBtn?.classList.toggle('hidden', !hasFilters);
+
+    const colSpan = isAdmin ? 8 : 7;
 
     if (filtered.length === 0) {
-        container.innerHTML = `
-            <div class="py-14 px-4 text-center text-slate-400">
-                <span class="material-symbols-outlined text-3xl opacity-50 mb-2 block">inventory_2</span>
-                <p class="text-[11px] font-black uppercase tracking-widest">No hay órdenes para mostrar</p>
-            </div>
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="${colSpan}" class="py-16 px-4 text-center text-slate-400">
+                    <span class="material-symbols-outlined text-4xl opacity-45 mb-2 block">inventory_2</span>
+                    <p class="text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-300">No hay órdenes que coincidan con el filtro</p>
+                    <p class="text-[11px] text-slate-400 mt-1">${hasFilters ? 'Probá ajustando o limpiando los filtros de búsqueda.' : 'Todavía no hay órdenes de compra cargadas.'}</p>
+                </td>
+            </tr>
         `;
         return;
     }
 
-    container.innerHTML = filtered.map(order => {
-        const isSelected = order.id === selectedOrderId;
+    tbody.innerHTML = filtered.map(order => {
         const visibleRemitos = getVisibleRemitosForOrder(order);
         const totalDocs = visibleRemitos.reduce((sum, r) => sum + (Array.isArray(r.documentos) ? r.documentos.length : 0), 0);
         const estado = order.estado || 'Pendiente';
         const hasPdf = Boolean(order.pdfOrden && (order.pdfOrden.oneDriveId || order.pdfOrden.oneDrivePath));
         const unidad = order.unidadEjecutora || order.proveedor || 'Sin unidad ejecutora';
+        const renglones = Array.isArray(order.renglones) ? order.renglones : [];
+        const totalUnidades = renglones.reduce((s, r) => s + (Number(r.cantidad) || 0), 0);
+        const monthTag = formatMonthTag(order.fecha);
+
+        // Resumen compacto de renglones (estilo líneas auditadas)
+        const renglonesSummary = renglones.length > 0
+            ? renglones.slice(0, 3).map(r => `${Number(r.cantidad) || 0}u Reng. #${r.renglon} (${String(r.producto || '').slice(0, 34)}${(r.producto || '').length > 34 ? '…' : ''})`).join(' | ')
+              + (renglones.length > 3 ? ` | +${renglones.length - 3} más` : '')
+            : (order.observaciones || '');
+
+        // Chips de remitos / facturas vinculados
+        const chips = [];
+        visibleRemitos.slice(0, 3).forEach(rem => {
+            const rtoLabel = /^RTO\b/i.test(rem.numero || '') ? rem.numero : `RTO ${rem.numero}`;
+            chips.push(`<span class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-mono font-black bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/25">${escapeHtml(rtoLabel)}</span>`);
+            if (rem.factura) {
+                const fcLabel = /^FC[\s-]/i.test(rem.factura) ? rem.factura : `FC ${rem.factura}`;
+                chips.push(`<span class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-mono font-black bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25">${escapeHtml(fcLabel)}</span>`);
+            }
+        });
+        if (visibleRemitos.length > 3) {
+            chips.push(`<span class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-black bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-300">+${visibleRemitos.length - 3} rem.</span>`);
+        }
+        if (totalDocs > 0) {
+            chips.push(`<span class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">${totalDocs} doc${totalDocs === 1 ? '' : 's'}</span>`);
+        }
+        const remitosColHtml = chips.length > 0
+            ? `<div class="flex flex-wrap gap-1">${chips.join('')}</div>`
+            : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/60 dark:bg-slate-800/80 text-slate-400">Sin remitos</span>`;
 
         return `
-            <button type="button" data-order-id="${order.id}" class="oc-list-item w-full text-left p-4 rounded-2xl border transition-all cursor-pointer ${
-                isSelected
-                    ? 'bg-emerald-500/10 border-emerald-500/60 shadow-md'
-                    : 'bg-white/70 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 hover:border-emerald-500/40'
-            }">
-                <div class="flex items-start justify-between gap-2">
-                    <span class="font-mono text-sm font-black text-slate-900 dark:text-white tracking-wider">${escapeHtml(order.numero)}</span>
-                    <span class="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border ${getEstadoBadgeClass(estado)}">${escapeHtml(estado)}</span>
-                </div>
-                <p class="text-[11px] font-bold text-slate-600 dark:text-slate-300 mt-1 truncate" title="${escapeHtml(unidad)}">${escapeHtml(unidad)}</p>
-                <div class="flex items-center gap-1.5 mt-2 flex-wrap">
-                    ${order.zona ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase border ${getZonaBadgeClass(order.zona)}">${escapeHtml(order.zona)}${order.regionSanitaria ? ` • Reg. ${escapeHtml(order.regionSanitaria)}` : ''}</span>` : ''}
-                    ${order.suc ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300">SUC: ${escapeHtml(order.suc)}</span>` : ''}
-                    ${isAdmin && Number(order.monto) > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">${formatCurrency(order.monto)}</span>` : ''}
-                </div>
-                <div class="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80">
-                    <span class="text-[10px] font-bold text-slate-400">${formatDateShort(order.fecha)}</span>
-                    <div class="flex items-center gap-1.5 flex-wrap justify-end">
-                        <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase ${hasPdf ? 'bg-rose-500/10 text-rose-500' : 'bg-slate-200/70 dark:bg-slate-800 text-slate-400'}">
-                            ${hasPdf ? 'PDF OC' : 'Sin PDF'}
-                        </span>
-                        <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-blue-500/10 text-blue-500">
-                            ${visibleRemitos.length} Rem.
-                        </span>
-                        <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-indigo-500/10 text-indigo-500">
-                            ${totalDocs} Doc.
-                        </span>
+            <tr data-row-order-id="${order.id}" class="oc-table-row group hover:bg-emerald-500/[0.05] dark:hover:bg-white/[0.03] transition-colors cursor-pointer">
+                <!-- Fecha -->
+                <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                    <p class="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">${formatDateShort(order.fecha)}</p>
+                    ${monthTag ? `<p class="text-[10px] font-black uppercase tracking-wider text-slate-400 mt-0.5">${monthTag}</p>` : ''}
+                </td>
+
+                <!-- N° Orden / SUC -->
+                <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                    <p class="font-mono text-[13px] font-black text-slate-900 dark:text-white tracking-wider group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">${escapeHtml(order.numero)}</p>
+                    <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                        ${order.suc ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300">SUC: ${escapeHtml(order.suc)}</span>` : ''}
+                        ${order.nPrd ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400">PRD: ${escapeHtml(order.nPrd)}</span>` : ''}
                     </div>
-                </div>
-            </button>
+                </td>
+
+                <!-- Unidad Ejecutora / Renglones -->
+                <td class="py-3.5 px-4 align-top">
+                    <p class="text-xs font-black text-slate-800 dark:text-slate-100 leading-snug">${escapeHtml(unidad)}</p>
+                    <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                        ${renglones.length > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">${renglones.length} reng. • ${totalUnidades} uds</span>` : ''}
+                        ${order.proceso ? `<span class="text-[10px] font-mono text-slate-400">${escapeHtml(order.proceso)}</span>` : ''}
+                    </div>
+                    ${renglonesSummary ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">${escapeHtml(renglonesSummary)}</p>` : ''}
+                </td>
+
+                <!-- Zona / Región -->
+                <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                    ${order.zona
+                        ? `<span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${getZonaBadgeClass(order.zona)}">${escapeHtml(order.zona)}</span>`
+                        : `<span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-400">Sin zona</span>`
+                    }
+                    ${order.regionSanitaria ? `<p class="text-[10px] font-bold text-slate-400 mt-1">Región ${escapeHtml(order.regionSanitaria)}</p>` : ''}
+                </td>
+
+                <!-- Estado -->
+                <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                    <span class="inline-flex px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${getEstadoBadgeClass(estado)}">${escapeHtml(estado)}</span>
+                </td>
+
+                <!-- Monto OC (solo Supervisor/Admin) -->
+                ${isAdmin ? `
+                    <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                        <p class="font-mono text-xs font-black ${Number(order.monto) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">
+                            ${Number(order.monto) > 0 ? formatCurrency(order.monto) : '-'}
+                        </p>
+                    </td>
+                ` : ''}
+
+                <!-- Remitos / Facturas -->
+                <td class="py-3.5 px-4 align-top">
+                    ${remitosColHtml}
+                </td>
+
+                <!-- Acciones -->
+                <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                        ${hasPdf ? `
+                            <button type="button" data-quick-pdf="${order.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/25 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer" title="Ver PDF de la Orden">
+                                <span class="material-symbols-outlined text-[14px]">picture_as_pdf</span>
+                                PDF
+                            </button>
+                        ` : ''}
+                        <button type="button" data-open-detail="${order.id}" class="px-3 py-1.5 rounded-xl bg-blue-500/15 hover:bg-villalba-blue text-blue-600 dark:text-blue-400 hover:text-white border border-blue-500/25 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer">
+                            <span class="material-symbols-outlined text-[14px]">visibility</span>
+                            Ver Detalle
+                        </button>
+                    </div>
+                </td>
+            </tr>
         `;
     }).join('');
 
-    container.querySelectorAll('.oc-list-item').forEach(btn => {
-        btn.addEventListener('click', () => {
-            selectedOrderId = btn.dataset.orderId;
-            renderOrderList();
-            renderOrderDetail();
+    tbody.querySelectorAll('.oc-table-row').forEach(tr => {
+        tr.addEventListener('click', (e) => {
+            if (e.target.closest('button, a')) return;
+            openOrderDrawer(tr.dataset.rowOrderId);
+        });
+    });
+
+    tbody.querySelectorAll('[data-open-detail]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openOrderDrawer(btn.dataset.openDetail);
+        });
+    });
+
+    tbody.querySelectorAll('[data-quick-pdf]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const order = allOrders.find(o => o.id === btn.dataset.quickPdf);
+            if (order?.pdfOrden) openFileDocument(order.pdfOrden, false);
         });
     });
 };
 
-// --- Detalle de Orden de Compra ---
+// --- Detalle de Orden de Compra (dentro del Drawer Deslizable) ---
 const renderOrderDetail = () => {
-    const emptyEl = document.getElementById('oc-detail-empty');
     const contentEl = document.getElementById('oc-detail-content');
+    const drawer = document.getElementById('drawer-oc-detail');
+    if (!contentEl) return;
 
     const order = allOrders.find(o => o.id === selectedOrderId);
     if (!order) {
-        emptyEl.classList.remove('hidden');
-        contentEl.classList.add('hidden');
-        contentEl.classList.remove('flex');
+        if (drawer && !drawer.classList.contains('hidden')) closeOrderDrawer();
+        contentEl.innerHTML = '';
         return;
     }
 
-    emptyEl.classList.add('hidden');
-    contentEl.classList.remove('hidden');
-    contentEl.classList.add('flex');
+    const sub = document.getElementById('drawer-oc-subtitle');
+    if (sub) sub.textContent = `Orden ${order.numero || ''}`;
 
     const estado = order.estado || 'Pendiente';
     const visibleRemitos = getVisibleRemitosForOrder(order);
@@ -448,7 +810,6 @@ const renderOrderDetail = () => {
         <span class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border ${getEstadoBadgeClass(estado)} shrink-0">${escapeHtml(estado)}</span>
     `;
 
-    // Metadata grid (monto solo visible si isAdmin)
     const metaCards = `
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div class="p-3 rounded-xl bg-slate-50 dark:bg-black/25 border border-slate-200/70 dark:border-slate-800">
@@ -480,7 +841,6 @@ const renderOrderDetail = () => {
         </div>
     `;
 
-    // Renglones de la OC (si tiene)
     const renglonesOCSection = renglonesOC.length > 0 ? `
         <div>
             <h3 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mb-2">Renglones Pedidos en esta OC (${renglonesOC.length})</h3>
@@ -509,7 +869,6 @@ const renderOrderDetail = () => {
         </div>
     ` : '';
 
-    // PDF de la Orden
     const pdfSectionHtml = hasPdf ? `
         <div class="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
@@ -560,7 +919,6 @@ const renderOrderDetail = () => {
         </div>
     `;
 
-    // Remitos (filtrados para operario)
     const remitosHtml = visibleRemitos.length === 0 ? `
         <div class="py-10 px-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700/80 text-center text-slate-400">
             <span class="material-symbols-outlined text-3xl opacity-50 mb-1.5 block">local_shipping</span>
@@ -621,7 +979,7 @@ const renderOrderDetail = () => {
         }).join('');
 
         return `
-            <div class="rounded-2xl bg-white/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <div class="rounded-2xl bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
                 <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
                     <div class="space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">
@@ -689,7 +1047,7 @@ const renderOrderDetail = () => {
     bindDetailEvents(order);
 };
 
-// --- Cálculo y Renderizado de Cupos por Zona (2 columnas: Pedido en OC vs Entregado en Remitos) ---
+// --- Cálculo de Cupos por Zona ---
 const computeCuposData = () => {
     const pedidoPorRenglon = {};
     const entregadoPorRenglon = {};
@@ -724,7 +1082,10 @@ const computeCuposData = () => {
 };
 
 const renderCuposView = () => {
-    if (!isAdmin) return;
+    const summaryEl = document.getElementById('cupos-summary-cards');
+    const tbodyEl = document.getElementById('cupos-tbody');
+    if (!summaryEl || !tbodyEl) return;
+
     const rows = computeCuposData().filter(r => filterCupoZona === 'todas' || r.zona === filterCupoZona);
 
     const totalAdj = rows.reduce((s, r) => s + r.cantidadAdjudicada, 0);
@@ -734,7 +1095,7 @@ const renderCuposView = () => {
     const totalMontoOC = rows.reduce((s, r) => s + r.montoOC, 0);
     const totalMontoRem = rows.reduce((s, r) => s + r.montoRemitos, 0);
 
-    document.getElementById('cupos-summary-cards').innerHTML = `
+    summaryEl.innerHTML = `
         <div class="p-4 rounded-2xl bg-slate-50 dark:bg-black/25 border border-slate-200 dark:border-slate-800">
             <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Cupo Adjudicado</p>
             <p class="text-xl font-black text-slate-900 dark:text-white mt-1">${totalAdj} uds</p>
@@ -763,54 +1124,445 @@ const renderCuposView = () => {
         return 'text-slate-700 dark:text-slate-200 font-black';
     };
 
-    document.getElementById('cupos-tbody').innerHTML = rows.map(r => `
+    tbodyEl.innerHTML = rows.map(r => `
         <tr class="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
-            <td class="py-3 px-3">
-                <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase border ${getZonaBadgeClass(r.zona)}">${r.zona}</span>
+            <td class="py-2.5 px-2.5 whitespace-nowrap">
+                <span class="inline-flex whitespace-nowrap px-2 py-0.5 rounded text-[9px] font-black uppercase border ${getZonaBadgeClass(r.zona)}">${r.zona}</span>
             </td>
-            <td class="py-3 px-3 text-center font-mono font-black text-slate-800 dark:text-white">${r.renglon}</td>
-            <td class="py-3 px-3">
+            <td class="py-2.5 px-2 text-center font-mono font-black text-slate-800 dark:text-white">${r.renglon}</td>
+            <td class="py-2.5 px-2.5">
                 <p class="font-bold text-slate-800 dark:text-slate-100 leading-snug">${escapeHtml(r.producto)}</p>
             </td>
-            <td class="py-3 px-3 text-right font-mono font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">${formatCurrency(r.precioUnitario)}</td>
-            <td class="py-3 px-3 text-center font-black text-slate-900 dark:text-white">${r.cantidadAdjudicada}</td>
-            <td class="py-3 px-3 text-center font-black text-blue-600 dark:text-blue-400 bg-blue-500/5">${r.pedidoOC}</td>
-            <td class="py-3 px-3 text-center bg-blue-500/[0.02] ${saldoClass(r.saldoOC, r.cantidadAdjudicada)}">${r.saldoOC}</td>
-            <td class="py-3 px-3 text-center font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/5">${r.entregadoRemitos}</td>
-            <td class="py-3 px-3 text-center bg-emerald-500/[0.02] ${saldoClass(r.saldoRemitos, r.cantidadAdjudicada)}">${r.saldoRemitos}</td>
+            <td class="py-2.5 px-2.5 text-right font-mono font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">${formatCurrency(r.precioUnitario)}</td>
+            <td class="py-2.5 px-2 text-center font-black text-slate-900 dark:text-white">${r.cantidadAdjudicada}</td>
+            <td class="py-2.5 px-2 text-center font-black text-blue-600 dark:text-blue-400 bg-blue-500/5">${r.pedidoOC}</td>
+            <td class="py-2.5 px-2 text-center bg-blue-500/[0.02] ${saldoClass(r.saldoOC, r.cantidadAdjudicada)}">${r.saldoOC}</td>
+            <td class="py-2.5 px-2 text-center font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/5">${r.entregadoRemitos}</td>
+            <td class="py-2.5 px-2 text-center bg-emerald-500/[0.02] ${saldoClass(r.saldoRemitos, r.cantidadAdjudicada)}">${r.saldoRemitos}</td>
         </tr>
     `).join('');
 };
 
-// --- Mapa Zonas PBA ---
-const renderMapaRegiones = () => {
-    const container = document.getElementById('mapa-regiones-list');
-    if (!container) return;
-    const term = mapaSearchTerm.trim().toLowerCase();
+// --- Dashboard de Facturación ---
+const getOrderBillingMeta = (order) => {
+    const remitos = Array.isArray(order.remitos) ? order.remitos : [];
+    const facturas = [];
+    const prds = [];
+    if (order.nPrd) prds.push(order.nPrd);
 
-    const filtered = REGIONES_SANITARIAS.filter(r => {
-        if (!term) return true;
-        return r.region.toLowerCase() === term ||
-            `region ${r.region}`.toLowerCase().includes(term) ||
-            `región ${r.region}`.toLowerCase().includes(term) ||
-            r.zona.toLowerCase().includes(term) ||
-            r.partidos.some(p => p.toLowerCase().includes(term));
+    let hasFacturaDoc = false;
+    remitos.forEach(r => {
+        if (r.factura) facturas.push(r.factura);
+        if (r.nPrd && !prds.includes(r.nPrd)) prds.push(r.nPrd);
+        if (Array.isArray(r.documentos) && r.documentos.some(d => d.tipo === 'Factura')) {
+            hasFacturaDoc = true;
+        }
     });
 
-    if (filtered.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">No se encontró ningún partido o región con "${escapeHtml(term)}".</p>`;
+    const isFacturada = facturas.length > 0 || hasFacturaDoc;
+    const hasRemitos = remitos.length > 0;
+    const status = isFacturada
+        ? 'facturada'
+        : hasRemitos
+            ? 'remito_sin_factura'
+            : 'pendiente';
+
+    return { remitos, facturas, prds, isFacturada, hasRemitos, status };
+};
+
+const renderFacturacionDashboard = () => {
+    if (!isFacturacionUnlocked()) return;
+
+    if (activeFactTab === 'cupos') {
+        renderCuposView();
         return;
     }
 
-    container.innerHTML = filtered.map(r => `
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-black/25 border border-slate-200 dark:border-slate-800">
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-                <span class="text-xs font-black text-slate-900 dark:text-white uppercase">Región Sanitaria ${r.region}</span>
-                <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase border ${getZonaBadgeClass(r.zona)}">${r.zona}</span>
+    if (activeFactTab === 'detalle') {
+        renderFacturacionDetalleTable();
+        return;
+    }
+
+    // --- Sub-tab Resumen Financiero ---
+    const cupos = computeCuposData();
+    const totalAdjudicado = cupos.reduce((s, r) => s + r.montoAdjudicado, 0);
+    const totalEntregadoValuado = cupos.reduce((s, r) => s + r.montoRemitos, 0);
+    const totalMontoOCs = allOrders.reduce((s, o) => s + (Number(o.monto) || 0), 0);
+
+    let montoFacturado = 0;
+    let countFacturadas = 0;
+    let countFacturas = 0;
+    let montoRemitoSinFac = 0;
+    let countRemitoSinFac = 0;
+    let totalRemitos = 0;
+
+    allOrders.forEach(o => {
+        const m = getOrderBillingMeta(o);
+        const monto = Number(o.monto) || 0;
+        totalRemitos += m.remitos.length;
+        countFacturas += m.facturas.length;
+        if (m.isFacturada) {
+            montoFacturado += monto;
+            countFacturadas += 1;
+        } else if (m.hasRemitos) {
+            montoRemitoSinFac += monto;
+            countRemitoSinFac += 1;
+        }
+    });
+
+    const pctEjecucionOC = totalAdjudicado > 0 ? ((totalMontoOCs / totalAdjudicado) * 100).toFixed(1) : '0.0';
+    const saldoAdjudicado = Math.max(0, totalAdjudicado - totalMontoOCs);
+
+    const kpiGrid = document.getElementById('fact-kpi-grid');
+    if (kpiGrid) {
+        kpiGrid.innerHTML = `
+            <div class="glass-panel rounded-2xl p-4 border-l-4 border-l-slate-400 min-w-0">
+                <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">Adjudicado Licitación</p>
+                <p class="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white mt-1 whitespace-nowrap">${formatCurrency(totalAdjudicado)}</p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">${CATALOGO_RENGLONES.length} renglones en 3 zonas</p>
             </div>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${escapeHtml(r.partidos.join(' • '))}</p>
-        </div>
-    `).join('');
+            <div class="glass-panel rounded-2xl p-4 border-l-4 border-l-emerald-500 min-w-0">
+                <p class="text-[10px] font-black uppercase tracking-widest text-emerald-500 truncate">Total Pedido en OCs</p>
+                <p class="text-base sm:text-lg font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1 whitespace-nowrap">${formatCurrency(totalMontoOCs)}</p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">${allOrders.length} OCs • ${pctEjecucionOC}% ejecutado</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 border-l-4 border-l-blue-500 min-w-0">
+                <p class="text-[10px] font-black uppercase tracking-widest text-blue-500 truncate">Entregado (Remitos)</p>
+                <p class="text-base sm:text-lg font-black font-mono text-blue-600 dark:text-blue-400 mt-1 whitespace-nowrap">${formatCurrency(totalEntregadoValuado)}</p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">${totalRemitos} remito${totalRemitos === 1 ? '' : 's'} cargado${totalRemitos === 1 ? '' : 's'}</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 border-l-4 border-l-indigo-500 min-w-0">
+                <p class="text-[10px] font-black uppercase tracking-widest text-indigo-500 truncate">OCs Facturadas</p>
+                <p class="text-base sm:text-lg font-black font-mono text-indigo-600 dark:text-indigo-400 mt-1 whitespace-nowrap">${formatCurrency(montoFacturado)}</p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">${countFacturadas} OC${countFacturadas === 1 ? '' : 's'} • ${countFacturas} factura${countFacturas === 1 ? '' : 's'}</p>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 border-l-4 border-l-amber-500 min-w-0">
+                <p class="text-[10px] font-black uppercase tracking-widest text-amber-500 truncate">Saldo Adjudicado</p>
+                <p class="text-base sm:text-lg font-black font-mono text-amber-600 dark:text-amber-400 mt-1 whitespace-nowrap">${formatCurrency(saldoAdjudicado)}</p>
+                <p class="text-[10px] font-bold text-slate-400 mt-1">${countRemitoSinFac > 0 ? `${countRemitoSinFac} OC c/ remito sin FC` : 'Disponible para nuevas OCs'}</p>
+            </div>
+        `;
+    }
+
+    // Desglose por Zona
+    const zonasEl = document.getElementById('fact-zonas-breakdown');
+    if (zonasEl) {
+        const barColors = {
+            'ZONA 1': { bar: 'bg-emerald-500', barSoft: 'bg-emerald-500/35', text: 'text-emerald-500', badge: getZonaBadgeClass('ZONA 1') },
+            'ZONA 2': { bar: 'bg-blue-500', barSoft: 'bg-blue-500/35', text: 'text-blue-500', badge: getZonaBadgeClass('ZONA 2') },
+            'ZONA 3': { bar: 'bg-purple-500', barSoft: 'bg-purple-500/35', text: 'text-purple-500', badge: getZonaBadgeClass('ZONA 3') }
+        };
+
+        const sinZonaOrders = allOrders.filter(o => !o.zona);
+        const sinZonaMonto = sinZonaOrders.reduce((s, o) => s + (Number(o.monto) || 0), 0);
+
+        zonasEl.innerHTML = ZONAS_RESUMEN.map(zInfo => {
+            const zCupos = cupos.filter(c => c.zona === zInfo.zona);
+            const zAdj = zCupos.reduce((s, c) => s + c.montoAdjudicado, 0);
+            const zRemVal = zCupos.reduce((s, c) => s + c.montoRemitos, 0);
+            const zOrders = allOrders.filter(o => o.zona === zInfo.zona);
+            const zOC = zOrders.reduce((s, o) => s + (Number(o.monto) || 0), 0);
+            const zFac = zOrders.filter(o => getOrderBillingMeta(o).isFacturada).reduce((s, o) => s + (Number(o.monto) || 0), 0);
+            const pctOC = zAdj > 0 ? Math.min(100, (zOC / zAdj) * 100) : 0;
+            const pctRem = zAdj > 0 ? Math.min(100, (zRemVal / zAdj) * 100) : 0;
+            const c = barColors[zInfo.zona];
+
+            return `
+                <div class="p-4 rounded-2xl bg-slate-50/90 dark:bg-black/25 border border-slate-200/80 dark:border-white/5 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${c.badge}">${zInfo.zona}</span>
+                            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Regiones ${zInfo.regiones.join(', ')}</span>
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${zOrders.length} OC${zOrders.length === 1 ? '' : 's'}</span>
+                        </div>
+                        <span class="font-mono text-xs font-black ${c.text}">${pctOC.toFixed(1)}% ejecutado</span>
+                    </div>
+
+                    <div class="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden relative">
+                        <div class="h-full ${c.barSoft} rounded-full transition-all duration-500" style="width: ${pctOC.toFixed(2)}%"></div>
+                        <div class="h-full ${c.bar} rounded-full absolute top-0 left-0 transition-all duration-500" style="width: ${pctRem.toFixed(2)}%"></div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div>
+                            <span class="text-[9px] font-black uppercase text-slate-400 block">Adjudicado</span>
+                            <span class="font-mono font-bold text-slate-700 dark:text-slate-200">${formatCurrencyCompact(zAdj)}</span>
+                        </div>
+                        <div>
+                            <span class="text-[9px] font-black uppercase text-slate-400 block">Pedido en OCs</span>
+                            <span class="font-mono font-black ${c.text}">${formatCurrency(zOC)}</span>
+                        </div>
+                        <div>
+                            <span class="text-[9px] font-black uppercase text-slate-400 block">Entregado RTO</span>
+                            <span class="font-mono font-bold text-slate-700 dark:text-slate-200">${formatCurrency(zRemVal)}</span>
+                        </div>
+                        <div>
+                            <span class="text-[9px] font-black uppercase text-slate-400 block">Facturado</span>
+                            <span class="font-mono font-bold text-indigo-500">${formatCurrency(zFac)}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('') + (sinZonaOrders.length > 0 ? `
+            <div class="p-3.5 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px]">warning</span>
+                    ${sinZonaOrders.length} orden${sinZonaOrders.length === 1 ? '' : 'es'} sin Zona asignada
+                </span>
+                <span class="font-mono font-black text-amber-600 dark:text-amber-400">${formatCurrency(sinZonaMonto)}</span>
+            </div>
+        ` : '');
+    }
+
+    // Distribución por Estado y Facturación
+    const estadosEl = document.getElementById('fact-estados-breakdown');
+    if (estadosEl) {
+        const estadosList = ['Pendiente', 'Parcial', 'Completa', 'Cerrada'];
+        const estadoColors = {
+            Pendiente: 'bg-amber-500',
+            Parcial: 'bg-blue-500',
+            Completa: 'bg-emerald-500',
+            Cerrada: 'bg-slate-500'
+        };
+
+        const estadosHtml = estadosList.map(est => {
+            const list = allOrders.filter(o => (o.estado || 'Pendiente') === est);
+            const monto = list.reduce((s, o) => s + (Number(o.monto) || 0), 0);
+            const pct = allOrders.length > 0 ? (list.length / allOrders.length) * 100 : 0;
+            return `
+                <div class="p-3 rounded-2xl bg-slate-50/90 dark:bg-black/25 border border-slate-200/80 dark:border-white/5 space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase border ${getEstadoBadgeClass(est)}">${est}</span>
+                        <div class="text-right">
+                            <span class="font-black text-slate-900 dark:text-white">${list.length} OC</span>
+                            <span class="text-slate-400 mx-1">•</span>
+                            <span class="font-mono font-bold text-slate-600 dark:text-slate-300">${formatCurrency(monto)}</span>
+                        </div>
+                    </div>
+                    <div class="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div class="h-full ${estadoColors[est]} rounded-full" style="width: ${pct.toFixed(1)}%"></div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const pendingFacMonto = Math.max(0, totalMontoOCs - montoFacturado);
+        estadosEl.innerHTML = `
+            ${estadosHtml}
+            <div class="mt-2 pt-3 border-t border-slate-200 dark:border-white/5 grid grid-cols-2 gap-2.5">
+                <div class="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
+                    <p class="text-[9px] font-black uppercase tracking-widest text-indigo-500">Facturado</p>
+                    <p class="font-mono text-sm font-black text-indigo-600 dark:text-indigo-400 mt-1">${formatCurrency(montoFacturado)}</p>
+                    <p class="text-[10px] font-bold text-slate-400">${countFacturadas} de ${allOrders.length} OCs</p>
+                </div>
+                <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+                    <p class="text-[9px] font-black uppercase tracking-widest text-amber-500">Sin Factura</p>
+                    <p class="font-mono text-sm font-black text-amber-600 dark:text-amber-400 mt-1">${formatCurrency(pendingFacMonto)}</p>
+                    <p class="text-[10px] font-bold text-slate-400">${allOrders.length - countFacturadas} OCs (${formatCurrencyCompact(montoRemitoSinFac)} c/ RTO)</p>
+                </div>
+            </div>
+        `;
+    }
+
+    // Evolución Mensual
+    const mensualEl = document.getElementById('fact-mensual-chart');
+    if (mensualEl) {
+        const byMonth = {};
+        allOrders.forEach(o => {
+            const key = (o.fecha && String(o.fecha).length >= 7) ? String(o.fecha).slice(0, 7) : 'Sin fecha';
+            if (!byMonth[key]) byMonth[key] = { key, count: 0, monto: 0, facturado: 0 };
+            byMonth[key].count += 1;
+            const m = Number(o.monto) || 0;
+            byMonth[key].monto += m;
+            if (getOrderBillingMeta(o).isFacturada) byMonth[key].facturado += m;
+        });
+
+        const months = Object.values(byMonth).sort((a, b) => a.key.localeCompare(b.key));
+        if (months.length === 0) {
+            mensualEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Todavía no hay datos mensuales para graficar.</p>`;
+        } else {
+            const maxMonto = Math.max(1, ...months.map(m => m.monto));
+            mensualEl.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    ${months.map(m => {
+                        const pct = Math.max(6, (m.monto / maxMonto) * 100);
+                        const pctFac = m.monto > 0 ? (m.facturado / m.monto) * 100 : 0;
+                        const label = m.key === 'Sin fecha' ? 'Sin fecha' : formatMonthTag(`${m.key}-01`);
+                        return `
+                            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-black/25 border border-slate-200/80 dark:border-white/5 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">${escapeHtml(label)}</span>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">${m.count} OC${m.count === 1 ? '' : 's'}</span>
+                                </div>
+                                <p class="font-mono text-sm font-black text-emerald-600 dark:text-emerald-400">${formatCurrency(m.monto)}</p>
+                                <div class="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                    <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style="width: ${pct.toFixed(1)}%"></div>
+                                </div>
+                                <p class="text-[10px] font-bold text-slate-400">Facturado: <span class="text-indigo-500 font-mono">${formatCurrency(m.facturado)}</span> (${pctFac.toFixed(0)}%)</p>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+    }
+};
+
+const renderFacturacionDetalleTable = () => {
+    const tbody = document.getElementById('fact-detalle-tbody');
+    if (!tbody) return;
+
+    const term = factDetalleSearch.trim().toLowerCase();
+    const filtered = allOrders.filter(o => {
+        if (factDetalleZona !== 'todas' && o.zona !== factDetalleZona) return false;
+        const meta = getOrderBillingMeta(o);
+        if (factDetalleEstado === 'facturada' && !meta.isFacturada) return false;
+        if (factDetalleEstado === 'pendiente' && meta.isFacturada) return false;
+        if (factDetalleEstado === 'remito_sin_factura' && meta.status !== 'remito_sin_factura') return false;
+
+        if (!term) return true;
+        return (o.numero || '').toLowerCase().includes(term) ||
+            (o.unidadEjecutora || o.proveedor || '').toLowerCase().includes(term) ||
+            meta.remitos.some(r => (r.numero || '').toLowerCase().includes(term)) ||
+            meta.facturas.some(f => f.toLowerCase().includes(term)) ||
+            meta.prds.some(p => p.toLowerCase().includes(term));
+    });
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="9" class="py-14 text-center text-slate-400 text-xs font-bold">No hay órdenes que coincidan con el filtro seleccionado.</td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(order => {
+        const meta = getOrderBillingMeta(order);
+        const unidad = order.unidadEjecutora || order.proveedor || '-';
+        const statusBadge = meta.isFacturada
+            ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">Facturada</span>`
+            : meta.hasRemitos
+                ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-amber-500/15 text-amber-500 border border-amber-500/30">Pend. Factura</span>`
+                : `<span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-500/15 text-slate-400 border border-slate-500/25">Sin Entrega</span>`;
+
+        return `
+            <tr class="hover:bg-indigo-500/[0.04] dark:hover:bg-white/[0.03] transition-colors">
+                <td class="py-3 px-4 font-mono text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">${formatDateShort(order.fecha)}</td>
+                <td class="py-3 px-4 font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(order.numero)}</td>
+                <td class="py-3 px-4 font-bold text-slate-700 dark:text-slate-200 max-w-[260px] truncate" title="${escapeHtml(unidad)}">${escapeHtml(unidad)}</td>
+                <td class="py-3 px-4 whitespace-nowrap">
+                    ${order.zona ? `<span class="px-2 py-0.5 rounded text-[9px] font-black uppercase border ${getZonaBadgeClass(order.zona)}">${escapeHtml(order.zona)}</span>` : '<span class="text-slate-400">-</span>'}
+                </td>
+                <td class="py-3 px-4 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">${formatCurrency(order.monto)}</td>
+                <td class="py-3 px-4">
+                    ${meta.remitos.length > 0
+                        ? `<div class="flex flex-wrap gap-1">${meta.remitos.map(r => `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/10 text-blue-500">${escapeHtml(r.numero)}</span>`).join('')}</div>`
+                        : '<span class="text-[11px] text-slate-400">Sin remitos</span>'
+                    }
+                </td>
+                <td class="py-3 px-4">
+                    <div class="flex flex-wrap gap-1">
+                        ${meta.facturas.map(f => `<span class="inline-flex whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-mono font-black bg-amber-500/15 text-amber-500">${escapeHtml(/^FC[\s-]/i.test(f) ? f : `FC ${f}`)}</span>`).join('')}
+                        ${meta.prds.map(p => `<span class="inline-flex whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300">${escapeHtml(/^PRD[\s-]/i.test(p) ? p : `PRD ${p}`)}</span>`).join('')}
+                        ${meta.facturas.length === 0 && meta.prds.length === 0 ? '<span class="text-[11px] text-slate-400">-</span>' : ''}
+                    </div>
+                </td>
+                <td class="py-3 px-4 whitespace-nowrap">${statusBadge}</td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">
+                    <button type="button" data-fact-open-oc="${order.id}" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-600 text-indigo-500 hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer">
+                        Ver OC
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    tbody.querySelectorAll('[data-fact-open-oc]').forEach(btn => {
+        btn.addEventListener('click', () => openOrderDrawer(btn.dataset.factOpenOc));
+    });
+};
+
+// --- Configuración de Supervisor (exclusivo isAdmin) ---
+const renderSupervisorConfigUI = () => {
+    if (!isAdmin) return;
+
+    const statusBadge = document.getElementById('cfg-pass-status');
+    const metaEl = document.getElementById('cfg-pass-meta');
+    const chkRemember = document.getElementById('cfg-remember-session');
+    const chkShowAll = document.getElementById('cfg-show-fact-btn-all');
+    const defProceso = document.getElementById('cfg-def-proceso');
+    const defExpediente = document.getElementById('cfg-def-expediente');
+    const defSuc = document.getElementById('cfg-def-suc');
+
+    if (statusBadge) {
+        if (moduleConfig.isDefaultPassword) {
+            statusBadge.textContent = 'Por defecto (1234)';
+            statusBadge.className = 'px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/30 shrink-0';
+        } else {
+            statusBadge.textContent = 'Personalizada';
+            statusBadge.className = 'px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 shrink-0';
+        }
+    }
+
+    if (metaEl) {
+        const when = formatDateTimeAR(moduleConfig.passUpdatedAt);
+        metaEl.textContent = moduleConfig.passUpdatedBy
+            ? `Última modificación: ${moduleConfig.passUpdatedBy}${when ? ` (${when})` : ''}. Almacenada con hash SHA-256 en Firestore.`
+            : 'Contraseña inicial activa (1234). Podés cambiarla en cualquier momento desde este panel.';
+    }
+
+    if (chkRemember) chkRemember.checked = moduleConfig.rememberSession !== false;
+    if (chkShowAll) chkShowAll.checked = moduleConfig.showFactBtnToAll !== false;
+    if (defProceso) defProceso.value = moduleConfig.defaultProceso || MINISTERIO_DEFAULTS.proceso;
+    if (defExpediente) defExpediente.value = moduleConfig.defaultExpediente || MINISTERIO_DEFAULTS.expediente;
+    if (defSuc) defSuc.value = moduleConfig.defaultSuc || MINISTERIO_DEFAULTS.suc;
+};
+
+const startConfigListener = () => {
+    if (unsubscribeConfig) unsubscribeConfig();
+    unsubscribeConfig = onSnapshot(doc(db, ...CONFIG_DOC_PATH), (snap) => {
+        const prevHash = moduleConfig.facturacionPassHash;
+        if (snap.exists()) {
+            const d = snap.data() || {};
+            moduleConfig = {
+                facturacionPassHash: d.facturacionPassHash || DEFAULT_BILLING_HASH,
+                isDefaultPassword: d.facturacionPassHash ? (d.facturacionPassHash === DEFAULT_BILLING_HASH) : true,
+                rememberSession: d.rememberSession !== false,
+                showFactBtnToAll: d.showFactBtnToAll !== false,
+                defaultProceso: d.defaultProceso || MINISTERIO_DEFAULTS.proceso,
+                defaultExpediente: d.defaultExpediente || MINISTERIO_DEFAULTS.expediente,
+                defaultSuc: d.defaultSuc || MINISTERIO_DEFAULTS.suc,
+                passUpdatedBy: d.passUpdatedBy || '',
+                passUpdatedAt: d.passUpdatedAt || ''
+            };
+        } else {
+            moduleConfig.facturacionPassHash = DEFAULT_BILLING_HASH;
+            moduleConfig.isDefaultPassword = true;
+        }
+
+        // Si cambió la contraseña en otro dispositivo/sesión, re-bloquear
+        if (prevHash && prevHash !== moduleConfig.facturacionPassHash) {
+            try {
+                const stored = sessionStorage.getItem(SESSION_UNLOCK_KEY);
+                if (stored !== moduleConfig.facturacionPassHash) {
+                    facturacionUnlocked = false;
+                    sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+                    if (activeView === 'facturacion') switchView('ordenes');
+                }
+            } catch (_) {}
+        }
+
+        const headerSub = document.getElementById('header-licitacion-subtitle');
+        if (headerSub) {
+            headerSub.textContent = `Ministerio de Salud PBA • Licitación ${moduleConfig.defaultProceso}`;
+        }
+
+        updateFacturacionLockUI();
+        if (isAdmin && activeView === 'config') renderSupervisorConfigUI();
+    }, (err) => {
+        console.warn('[OC Config] Usando configuración local por defecto:', err);
+    });
 };
 
 // --- Exportar Excel (.xlsx) ---
@@ -823,7 +1575,6 @@ const exportToExcel = () => {
 
     const wb = window.XLSX.utils.book_new();
 
-    // Hoja 1: Seguimiento Órdenes de Compra (mismas columnas oficiales del Ministerio)
     const seguimientoRows = allOrders.map(order => {
         const remitos = Array.isArray(order.remitos) ? order.remitos : [];
         const rtoList = remitos.map(r => r.numero).filter(Boolean).join(', ');
@@ -835,8 +1586,8 @@ const exportToExcel = () => {
         return {
             'Número documento contractual': order.numero || '',
             'Nombre documento contractual': order.nombreDocumento || MINISTERIO_DEFAULTS.nombreDocumento,
-            'Número proceso de compra': order.proceso || MINISTERIO_DEFAULTS.proceso,
-            'Número expediente': order.expediente || MINISTERIO_DEFAULTS.expediente,
+            'Número proceso de compra': order.proceso || moduleConfig.defaultProceso,
+            'Número expediente': order.expediente || moduleConfig.defaultExpediente,
             'Unidad Ejecutora': order.unidadEjecutora || order.proveedor || '',
             'Razon Social': order.razonSocial || MINISTERIO_DEFAULTS.razonSocial,
             'CUIT': order.cuit || MINISTERIO_DEFAULTS.cuit,
@@ -855,7 +1606,6 @@ const exportToExcel = () => {
     const ws1 = window.XLSX.utils.json_to_sheet(seguimientoRows);
     window.XLSX.utils.book_append_sheet(wb, ws1, 'Seguimiento OC');
 
-    // Hoja 2: Cupos por Zona (con las 2 columnas separadas: Pedido en OC vs Entregado en Remitos)
     const cuposRows = computeCuposData().map(r => ({
         'ZONA': r.zona,
         'RENGLÓN': r.renglon,
@@ -980,11 +1730,11 @@ const bindDetailEvents = (order) => {
         document.getElementById('oc-numero').value = order.numero || '';
         document.getElementById('oc-fecha').value = order.fecha || '';
         document.getElementById('oc-unidad').value = order.unidadEjecutora || order.proveedor || '';
-        document.getElementById('oc-proceso').value = order.proceso || MINISTERIO_DEFAULTS.proceso;
-        document.getElementById('oc-expediente').value = order.expediente || MINISTERIO_DEFAULTS.expediente;
+        document.getElementById('oc-proceso').value = order.proceso || moduleConfig.defaultProceso;
+        document.getElementById('oc-expediente').value = order.expediente || moduleConfig.defaultExpediente;
         document.getElementById('oc-region').value = order.regionSanitaria || '';
         document.getElementById('oc-zona').value = order.zona || '';
-        document.getElementById('oc-suc').value = order.suc || MINISTERIO_DEFAULTS.suc;
+        document.getElementById('oc-suc').value = order.suc || moduleConfig.defaultSuc;
         document.getElementById('oc-nprd').value = order.nPrd || '';
         document.getElementById('oc-monto').value = Number(order.monto) || '';
         document.getElementById('oc-estado').value = order.estado || 'Pendiente';
@@ -1010,6 +1760,7 @@ const bindDetailEvents = (order) => {
             }
             await deleteDoc(doc(db, 'ordenes_compra', order.id));
             selectedOrderId = null;
+            closeOrderDrawer();
             showToast('Orden eliminada correctamente');
         } catch (err) {
             console.error(err);
@@ -1130,16 +1881,207 @@ const bindDetailEvents = (order) => {
     });
 };
 
-// --- Inicialización de Formularios y Filtros ---
+// --- Inicialización de Formularios, Filtros y Navegación ---
 const initForms = () => {
+    // Cerrar modales
     document.querySelectorAll('[data-close-modal]').forEach(btn => {
         btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
     });
     document.getElementById('btn-close-viewer')?.addEventListener('click', closeViewer);
 
-    // Tabs
-    document.querySelectorAll('.main-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    // Cerrar drawer detalle OC
+    document.getElementById('btn-close-drawer')?.addEventListener('click', closeOrderDrawer);
+    document.getElementById('drawer-oc-backdrop')?.addEventListener('click', closeOrderDrawer);
+
+    // Botones "Volver a Órdenes"
+    document.querySelectorAll('[data-back-ordenes]').forEach(btn => {
+        btn.addEventListener('click', () => switchView('ordenes'));
+    });
+
+    // Los 2 botones de la barra de filtros: Mapa + Dashboard Facturación
+    document.getElementById('btn-open-mapa')?.addEventListener('click', () => switchView('mapa'));
+    document.getElementById('btn-open-facturacion')?.addEventListener('click', requestFacturacionAccess);
+
+    // Imagen oficial PBA dentro del visor modal
+    document.getElementById('btn-mapa-ver-imagen-oficial')?.addEventListener('click', () => {
+        openStaticImageViewer('assets/mapa-zonas-pba.webp', 'Mapa Oficial Regiones Sanitarias PBA');
+    });
+
+    // Botón Configuración de Supervisor (header y dashboard)
+    document.getElementById('btn-supervisor-config')?.addEventListener('click', () => {
+        if (!isAdmin) return;
+        switchView(activeView === 'config' ? 'ordenes' : 'config');
+    });
+    document.getElementById('btn-fact-to-config')?.addEventListener('click', () => {
+        if (!isAdmin) return;
+        switchView('config');
+    });
+
+    // Botón Bloquear Dashboard de Facturación
+    document.getElementById('btn-lock-facturacion')?.addEventListener('click', () => lockFacturacion(true));
+
+    // Sub-pestañas Dashboard de Facturación
+    document.querySelectorAll('.fact-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchFactTab(btn.dataset.factTab));
+    });
+
+    // Toggle mostrar/ocultar contraseña en todos los inputs con data-toggle-pass
+    document.querySelectorAll('[data-toggle-pass]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = document.getElementById(btn.dataset.togglePass);
+            const icon = btn.querySelector('.material-symbols-outlined');
+            if (!target) return;
+            const show = target.type === 'password';
+            target.type = show ? 'text' : 'password';
+            if (icon) icon.textContent = show ? 'visibility_off' : 'visibility';
+        });
+    });
+
+    // Submit autenticación Dashboard de Facturación
+    document.getElementById('form-facturacion-auth')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('input-facturacion-pass');
+        const errEl = document.getElementById('facturacion-auth-error');
+        const card = document.getElementById('modal-facturacion-card');
+        const entered = input?.value || '';
+
+        if (hashBillingPassword(entered) === moduleConfig.facturacionPassHash) {
+            facturacionUnlocked = true;
+            if (moduleConfig.rememberSession) {
+                try { sessionStorage.setItem(SESSION_UNLOCK_KEY, moduleConfig.facturacionPassHash); } catch (_) {}
+            }
+            updateFacturacionLockUI();
+            closeModal('modal-facturacion-auth');
+            switchView('facturacion');
+            showToast('Dashboard de Facturación desbloqueado');
+        } else {
+            errEl?.classList.remove('hidden');
+            if (card) {
+                card.classList.remove('animate-shake');
+                void card.offsetWidth;
+                card.classList.add('animate-shake');
+            }
+            input?.select();
+        }
+    });
+
+    // Configuración de Supervisor: cambiar contraseña del Dashboard de Facturación
+    document.getElementById('form-supervisor-pass')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isAdmin) return;
+
+        const newPass = document.getElementById('cfg-new-pass')?.value || '';
+        const confirmPass = document.getElementById('cfg-confirm-pass')?.value || '';
+        const feedback = document.getElementById('cfg-pass-feedback');
+        const btn = document.getElementById('btn-save-cfg-pass');
+
+        const showErr = (msg) => {
+            if (!feedback) return;
+            feedback.textContent = msg;
+            feedback.className = 'text-xs font-bold text-rose-500';
+            feedback.classList.remove('hidden');
+        };
+
+        if (newPass.length < 4) {
+            showErr('La contraseña debe tener al menos 4 caracteres.');
+            return;
+        }
+        if (newPass !== confirmPass) {
+            showErr('Las contraseñas no coinciden.');
+            return;
+        }
+
+        feedback?.classList.add('hidden');
+        if (btn) btn.disabled = true;
+
+        try {
+            const newHash = hashBillingPassword(newPass);
+            await setDoc(doc(db, ...CONFIG_DOC_PATH), {
+                facturacionPassHash: newHash,
+                passUpdatedBy: currentUserName,
+                passUpdatedAt: new Date().toISOString(),
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+
+            // Si el supervisor ya estaba desbloqueado, actualizar token de sesión
+            if (facturacionUnlocked && moduleConfig.rememberSession) {
+                try { sessionStorage.setItem(SESSION_UNLOCK_KEY, newHash); } catch (_) {}
+            }
+
+            document.getElementById('form-supervisor-pass')?.reset();
+            showToast('Contraseña del Dashboard actualizada');
+        } catch (err) {
+            console.error(err);
+            showErr('No se pudo guardar la contraseña. Intentá de nuevo.');
+            showToast('Error al guardar contraseña', 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    // Restablecer contraseña a 1234
+    document.getElementById('btn-reset-cfg-pass')?.addEventListener('click', async () => {
+        if (!isAdmin) return;
+        if (!confirm('¿Restablecer la contraseña del Dashboard de Facturación al valor por defecto "1234"?')) return;
+
+        try {
+            await setDoc(doc(db, ...CONFIG_DOC_PATH), {
+                facturacionPassHash: DEFAULT_BILLING_HASH,
+                passUpdatedBy: currentUserName,
+                passUpdatedAt: new Date().toISOString(),
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+            showToast('Contraseña restablecida a 1234');
+        } catch (err) {
+            console.error(err);
+            showToast('Error al restablecer contraseña', 'error');
+        }
+    });
+
+    // Guardar Políticas de Acceso
+    document.getElementById('btn-save-cfg-policies')?.addEventListener('click', async () => {
+        if (!isAdmin) return;
+        const rememberSession = Boolean(document.getElementById('cfg-remember-session')?.checked);
+        const showFactBtnToAll = Boolean(document.getElementById('cfg-show-fact-btn-all')?.checked);
+
+        try {
+            await setDoc(doc(db, ...CONFIG_DOC_PATH), {
+                rememberSession,
+                showFactBtnToAll,
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+
+            if (!rememberSession) {
+                try { sessionStorage.removeItem(SESSION_UNLOCK_KEY); } catch (_) {}
+            }
+            showToast('Políticas de acceso guardadas');
+        } catch (err) {
+            console.error(err);
+            showToast('Error al guardar políticas', 'error');
+        }
+    });
+
+    // Guardar Valores por Defecto de Licitación
+    document.getElementById('form-supervisor-defaults')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isAdmin) return;
+
+        const defaultProceso = (document.getElementById('cfg-def-proceso')?.value || '').trim() || MINISTERIO_DEFAULTS.proceso;
+        const defaultExpediente = (document.getElementById('cfg-def-expediente')?.value || '').trim() || MINISTERIO_DEFAULTS.expediente;
+        const defaultSuc = (document.getElementById('cfg-def-suc')?.value || '').trim().toUpperCase() || MINISTERIO_DEFAULTS.suc;
+
+        try {
+            await setDoc(doc(db, ...CONFIG_DOC_PATH), {
+                defaultProceso,
+                defaultExpediente,
+                defaultSuc,
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+            showToast('Valores por defecto actualizados');
+        } catch (err) {
+            console.error(err);
+            showToast('Error al guardar valores', 'error');
+        }
     });
 
     // Exportar Excel (admin)
@@ -1152,9 +2094,9 @@ const initForms = () => {
         document.getElementById('oc-edit-id').value = '';
         document.getElementById('modal-oc-title').textContent = 'Nueva Orden de Compra';
         document.getElementById('oc-fecha').value = new Date().toISOString().split('T')[0];
-        document.getElementById('oc-proceso').value = MINISTERIO_DEFAULTS.proceso;
-        document.getElementById('oc-expediente').value = MINISTERIO_DEFAULTS.expediente;
-        document.getElementById('oc-suc').value = MINISTERIO_DEFAULTS.suc;
+        document.getElementById('oc-proceso').value = moduleConfig.defaultProceso || MINISTERIO_DEFAULTS.proceso;
+        document.getElementById('oc-expediente').value = moduleConfig.defaultExpediente || MINISTERIO_DEFAULTS.expediente;
+        document.getElementById('oc-suc').value = moduleConfig.defaultSuc || MINISTERIO_DEFAULTS.suc;
         document.getElementById('oc-estado').value = 'Pendiente';
 
         ocRenglonesDraft = [];
@@ -1163,7 +2105,7 @@ const initForms = () => {
         openModal('modal-oc');
     });
 
-    // Al elegir Región Sanitaria, asigna Zona automáticamente y actualiza los renglones
+    // Al elegir Región Sanitaria, asigna Zona automáticamente
     document.getElementById('oc-region')?.addEventListener('change', (e) => {
         const z = getZonaByRegion(e.target.value);
         if (z) {
@@ -1195,7 +2137,6 @@ const initForms = () => {
                 cantidad: qty
             });
         }
-        // Si la OC no tenía zona, asignársela del renglón
         const zonaEl = document.getElementById('oc-zona');
         if (zonaEl && !zonaEl.value) zonaEl.value = found.zona;
 
@@ -1236,8 +2177,8 @@ const initForms = () => {
         const numero = document.getElementById('oc-numero').value.trim().toUpperCase();
         const fecha = document.getElementById('oc-fecha').value;
         const unidadEjecutora = document.getElementById('oc-unidad').value.trim();
-        const proceso = document.getElementById('oc-proceso').value.trim() || MINISTERIO_DEFAULTS.proceso;
-        const expediente = document.getElementById('oc-expediente').value.trim() || MINISTERIO_DEFAULTS.expediente;
+        const proceso = document.getElementById('oc-proceso').value.trim() || moduleConfig.defaultProceso;
+        const expediente = document.getElementById('oc-expediente').value.trim() || moduleConfig.defaultExpediente;
         const regionSanitaria = document.getElementById('oc-region').value;
         const zona = document.getElementById('oc-zona').value || getZonaByRegion(regionSanitaria);
         const suc = document.getElementById('oc-suc').value.trim().toUpperCase();
@@ -1449,60 +2390,120 @@ const initForms = () => {
         }
     });
 
-    // Filtros
+    // Filtros tabla principal
     document.getElementById('search-oc-input')?.addEventListener('input', (e) => {
         searchTerm = e.target.value || '';
-        renderOrderList();
+        renderOrderTable();
     });
 
     document.getElementById('filter-zona-select')?.addEventListener('change', (e) => {
         filterZona = e.target.value || 'todas';
-        renderOrderList();
+        renderOrderTable();
     });
 
     document.getElementById('filter-estado-select')?.addEventListener('change', (e) => {
         filterEstado = e.target.value || 'todos';
-        renderOrderList();
+        renderOrderTable();
     });
 
+    document.getElementById('btn-clear-oc-filters')?.addEventListener('click', () => {
+        searchTerm = '';
+        filterZona = 'todas';
+        filterEstado = 'todos';
+        const s = document.getElementById('search-oc-input');
+        const z = document.getElementById('filter-zona-select');
+        const es = document.getElementById('filter-estado-select');
+        if (s) s.value = '';
+        if (z) z.value = 'todas';
+        if (es) es.value = 'todos';
+        renderOrderTable();
+    });
+
+    // Filtros Facturación por OC
+    document.getElementById('fact-detalle-search')?.addEventListener('input', (e) => {
+        factDetalleSearch = e.target.value || '';
+        renderFacturacionDetalleTable();
+    });
+    document.getElementById('fact-detalle-zona')?.addEventListener('change', (e) => {
+        factDetalleZona = e.target.value || 'todas';
+        renderFacturacionDetalleTable();
+    });
+    document.getElementById('fact-detalle-estado')?.addEventListener('change', (e) => {
+        factDetalleEstado = e.target.value || 'todos';
+        renderFacturacionDetalleTable();
+    });
+
+    // Botones filtro Cupos por Zona
     document.querySelectorAll('.cupo-zona-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             filterCupoZona = btn.dataset.cupoZona || 'todas';
             document.querySelectorAll('.cupo-zona-btn').forEach(b => {
                 const active = b.dataset.cupoZona === filterCupoZona;
                 b.className = active
-                    ? 'cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white cursor-pointer'
-                    : 'cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer';
+                    ? 'cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white cursor-pointer whitespace-nowrap'
+                    : 'cupo-zona-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer whitespace-nowrap';
             });
             renderCuposView();
         });
     });
 
-    document.getElementById('mapa-search-input')?.addEventListener('input', (e) => {
-        mapaSearchTerm = e.target.value || '';
-        renderMapaRegiones();
+    // Inicializar Mapa Interactivo PBA
+    pbaMapController = createInteractivePbaMap({
+        onFilterOrdersByZone: (zona) => {
+            filterZona = zona;
+            const zSel = document.getElementById('filter-zona-select');
+            if (zSel) zSel.value = zona;
+            switchView('ordenes');
+            renderOrderTable();
+            showToast(`Mostrando órdenes de ${zona}`, 'info');
+        }
     });
+    pbaMapController.init();
 
+    // Tecla Escape cierra modales/drawer en orden de prioridad
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
+        if (e.key !== 'Escape') return;
+        const viewer = document.getElementById('modal-viewer');
+        if (viewer && !viewer.classList.contains('hidden')) {
             closeViewer();
-            closeModal('modal-oc');
-            closeModal('modal-remito');
-            closeModal('modal-doc');
+            return;
+        }
+        const authModal = document.getElementById('modal-facturacion-auth');
+        if (authModal && !authModal.classList.contains('hidden')) {
+            closeModal('modal-facturacion-auth');
+            return;
+        }
+        for (const id of ['modal-doc', 'modal-remito', 'modal-oc']) {
+            const m = document.getElementById(id);
+            if (m && !m.classList.contains('hidden')) {
+                closeModal(id);
+                return;
+            }
+        }
+        const drawer = document.getElementById('drawer-oc-detail');
+        if (drawer && !drawer.classList.contains('hidden')) {
+            closeOrderDrawer();
+            return;
+        }
+        if (activeView === 'mapa' && pbaMapController?.stepBack) {
+            pbaMapController.stepBack();
         }
     });
 };
 
-// --- Listener Firestore ---
+// --- Listener Firestore Órdenes ---
 const startOrdersListener = () => {
     if (unsubscribeOrders) unsubscribeOrders();
     const q = query(collection(db, 'ordenes_compra'), orderBy('createdAt', 'desc'));
     unsubscribeOrders = onSnapshot(q, (snapshot) => {
         allOrders = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         updateKPIs();
-        renderOrderList();
-        renderOrderDetail();
-        if (activeTab === 'cupos' && isAdmin) renderCuposView();
+        renderOrderTable();
+        if (selectedOrderId) renderOrderDetail();
+        if (pbaMapController) pbaMapController.setOrders(allOrders);
+        if (activeView === 'facturacion' && isFacturacionUnlocked()) {
+            renderFacturacionDashboard();
+        }
     }, (error) => {
         console.error('Error cargando órdenes de compra:', error);
         showToast('Error al cargar órdenes de compra', 'error');
@@ -1560,23 +2561,30 @@ document.addEventListener('DOMContentLoaded', () => {
             const nameEl = document.getElementById('header-user-name');
             if (nameEl) nameEl.textContent = currentUserName;
 
-            // Controles exclusivos de Admin/Supervisor (sin mencionar ningún rol en la UI)
+            // Controles exclusivos de Supervisor/Admin (se eliminan por completo del DOM si no es supervisor)
             const btnNueva = document.getElementById('btn-nueva-oc');
             const btnExport = document.getElementById('btn-export-excel');
-            const tabCupos = document.getElementById('tab-btn-cupos');
+            const btnConfig = document.getElementById('btn-supervisor-config');
+            const btnFactCfg = document.getElementById('btn-fact-to-config');
+            const thMonto = document.getElementById('th-col-monto');
 
             if (isAdmin) {
                 btnNueva?.classList.remove('hidden');
                 btnNueva?.classList.add('flex');
                 btnExport?.classList.remove('hidden');
                 btnExport?.classList.add('flex');
-                tabCupos?.classList.remove('hidden');
-                tabCupos?.classList.add('flex');
+                btnConfig?.classList.remove('hidden');
+                btnConfig?.classList.add('flex');
+                btnFactCfg?.classList.remove('hidden');
+                btnFactCfg?.classList.add('flex');
+                thMonto?.classList.remove('hidden');
             } else {
                 btnNueva?.remove();
                 btnExport?.remove();
-                tabCupos?.remove();
-                document.getElementById('view-cupos')?.remove();
+                btnConfig?.remove();
+                btnFactCfg?.remove();
+                thMonto?.remove();
+                document.getElementById('view-supervisor-config')?.remove();
             }
 
             document.getElementById('auth-gate-overlay')?.classList.add('hidden');
@@ -1586,7 +2594,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 shell.classList.add('flex');
             }
 
-            renderMapaRegiones();
+            updateFacturacionLockUI();
+            startConfigListener();
             startOrdersListener();
         } catch (err) {
             console.error('Error verificando acceso a Órdenes de Compra:', err);
