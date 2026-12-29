@@ -163,10 +163,6 @@
                 <span class="material-symbols-outlined text-[17px]">settings</span>
                 <span class="hidden lg:inline">Configuración</span>
             </button>
-            <button id="btn-export-excel" type="button" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800/90 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-white/5 text-xs font-black uppercase tracking-wider transition-all cursor-pointer" title="Descargar Excel de Seguimiento y Cupos">
-                <span class="material-symbols-outlined text-[17px]">download</span>
-                <span class="hidden md:inline">Exportar Excel</span>
-            </button>
             <button id="btn-nueva-oc" type="button" class="hidden items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-emerald-600/25 transition-all active:scale-95 cursor-pointer">
                 <span class="material-symbols-outlined text-[18px]">add</span>
                 <span class="hidden sm:inline">Nueva Orden</span>
@@ -288,14 +284,13 @@
                                 <th class="py-3.5 px-4">Unidad Ejecutora / Renglones</th>
                                 <th class="py-3.5 px-4 w-[135px]">Zona / Región</th>
                                 <th class="py-3.5 px-4 w-[125px]">Estado</th>
-                                <th id="th-col-monto" class="hidden py-3.5 px-4 w-[145px] text-right">Monto OC</th>
                                 <th class="py-3.5 px-4 w-[240px]">Remitos / Facturas</th>
                                 <th class="py-3.5 px-4 w-[170px] text-right">Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="oc-table-tbody" class="divide-y divide-slate-200/70 dark:divide-white/5 text-xs">
                             <tr>
-                                <td colspan="8" class="py-16 text-center text-slate-400">
+                                <td colspan="7" class="py-16 text-center text-slate-400">
                                     <span class="material-symbols-outlined text-3xl animate-spin mb-2 block">sync</span>
                                     <p class="text-[11px] font-bold uppercase tracking-widest">Cargando órdenes...</p>
                                 </td>
@@ -432,6 +427,10 @@
                 </div>
 
                 <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="btn-export-excel" type="button" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider items-center gap-1 transition-all cursor-pointer whitespace-nowrap" title="Descargar Excel de Seguimiento y Cupos">
+                        <span class="material-symbols-outlined text-[15px]">download</span>
+                        <span class="hidden md:inline">Excel</span>
+                    </button>
                     <button type="button" id="btn-fact-to-config" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-600 dark:text-slate-300 text-[10px] font-black uppercase tracking-wider items-center gap-1 transition-all cursor-pointer whitespace-nowrap" title="Configuración de Supervisor">
                         <span class="material-symbols-outlined text-[15px]">settings</span>
                         Configurar
@@ -886,8 +885,17 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Monto Total ($ ARS)</label>
-                        <input type="number" id="oc-monto" min="0" step="1" placeholder="Se calcula o ingresá manual" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-slate-700 text-xs font-black text-emerald-600 dark:text-emerald-400 outline-none focus:border-emerald-500">
+                        <div id="oc-monto-editable-box">
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Monto Total ($ ARS)</label>
+                            <input type="number" id="oc-monto" min="0" step="1" placeholder="Se calcula o ingresá manual" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-slate-700 text-xs font-black text-emerald-600 dark:text-emerald-400 outline-none focus:border-emerald-500">
+                        </div>
+                        <div id="oc-monto-locked-box" class="hidden h-full flex flex-col justify-end">
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Importe</label>
+                            <div class="h-10 px-3 rounded-xl bg-slate-100 dark:bg-black/30 border border-slate-200 dark:border-slate-800 flex items-center gap-2 text-[11px] font-bold text-slate-400">
+                                <span class="material-symbols-outlined text-[15px] text-indigo-400 shrink-0">lock</span>
+                                <span class="truncate">Visible solo en Dashboard Facturación</span>
+                            </div>
+                        </div>
                     </div>
                     <div>
                         <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">PDF de la Orden (Opcional)</label>
@@ -1045,6 +1053,6 @@
     </div>
 
     <script type="module" src="../js/global-sidebar.js?v=1.3"></script>
-    <script type="module" src="js/app.js?v=3.1"></script>
+    <script type="module" src="js/app.js?v=3.2"></script>
 </body>
 </html>

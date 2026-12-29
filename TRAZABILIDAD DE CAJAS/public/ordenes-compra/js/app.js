@@ -135,7 +135,17 @@ let facturacionUnlocked = false;
 
 // Drafts de renglones dentro de modales
 let ocRenglonesDraft = [];
+let ocRenglonesDirty = false;
 let remitoRenglonesDraft = [];
+
+const syncOcModalMontoVisibility = () => {
+    const unlocked = isFacturacionUnlocked();
+    const editBox = document.getElementById('oc-monto-editable-box');
+    const lockedBox = document.getElementById('oc-monto-locked-box');
+    if (editBox) editBox.classList.toggle('hidden', !unlocked);
+    if (lockedBox) lockedBox.classList.toggle('hidden', unlocked);
+    return unlocked;
+};
 
 // --- Helpers ---
 const showToast = (message, type = 'success') => {
@@ -546,11 +556,11 @@ const updateKPIs = () => {
     const kpi4Value = document.getElementById('kpi-4-value');
 
     if (isAdmin) {
-        const totalMonto = allOrders.reduce((acc, o) => acc + (Number(o.monto) || 0), 0);
+        const completas = allOrders.filter(o => o.estado === 'Completa' || o.estado === 'Cerrada').length;
         const totalRemitos = allOrders.reduce((acc, o) => acc + (Array.isArray(o.remitos) ? o.remitos.length : 0), 0);
-        kpi3Label.textContent = 'Monto Total OCs';
-        kpi3Value.textContent = formatCurrency(totalMonto);
-        kpi3Icon.textContent = 'payments';
+        kpi3Label.textContent = 'Completas / Cerradas';
+        kpi3Value.textContent = completas;
+        kpi3Icon.textContent = 'task_alt';
         kpi4Label.textContent = 'Remitos Cargados';
         kpi4Value.textContent = totalRemitos;
     } else {
@@ -621,7 +631,7 @@ const renderOrderTable = () => {
     }
     clearBtn?.classList.toggle('hidden', !hasFilters);
 
-    const colSpan = isAdmin ? 8 : 7;
+    const colSpan = 7;
 
     if (filtered.length === 0) {
         tbody.innerHTML = `
@@ -712,15 +722,6 @@ const renderOrderTable = () => {
                 <td class="py-3.5 px-4 align-top whitespace-nowrap">
                     <span class="inline-flex px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${getEstadoBadgeClass(estado)}">${escapeHtml(estado)}</span>
                 </td>
-
-                <!-- Monto OC (solo Supervisor/Admin) -->
-                ${isAdmin ? `
-                    <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                        <p class="font-mono text-xs font-black ${Number(order.monto) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">
-                            ${Number(order.monto) > 0 ? formatCurrency(order.monto) : '-'}
-                        </p>
-                    </td>
-                ` : ''}
 
                 <!-- Remitos / Facturas -->
                 <td class="py-3.5 px-4 align-top">
@@ -827,17 +828,10 @@ const renderOrderDetail = () => {
                 <p class="text-xs font-black text-slate-800 dark:text-slate-100 mt-0.5">${escapeHtml(order.suc || '-')}</p>
                 <p class="text-[10px] font-bold text-slate-400 mt-0.5">PRD: ${escapeHtml(order.nPrd || '-')}</p>
             </div>
-            ${isAdmin ? `
-                <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
-                    <p class="text-[9px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">Monto OC</p>
-                    <p class="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-1">${Number(order.monto) > 0 ? formatCurrency(order.monto) : '-'}</p>
-                </div>
-            ` : `
-                <div class="p-3 rounded-xl bg-slate-50 dark:bg-black/25 border border-slate-200/70 dark:border-slate-800">
-                    <p class="text-[9px] font-black uppercase tracking-widest text-slate-400">Fecha OC</p>
-                    <p class="text-xs font-black text-slate-800 dark:text-slate-100 mt-1">${formatDateShort(order.fecha)}</p>
-                </div>
-            `}
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-black/25 border border-slate-200/70 dark:border-slate-800">
+                <p class="text-[9px] font-black uppercase tracking-widest text-slate-400">Fecha OC</p>
+                <p class="text-xs font-black text-slate-800 dark:text-slate-100 mt-1">${formatDateShort(order.fecha)}</p>
+            </div>
         </div>
     `;
 
@@ -851,7 +845,6 @@ const renderOrderDetail = () => {
                             <th class="py-2 px-3">Renglón</th>
                             <th class="py-2 px-3">Producto</th>
                             <th class="py-2 px-3 text-center">Cant. OC</th>
-                            ${isAdmin ? '<th class="py-2 px-3 text-right">Subtotal</th>' : ''}
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800">
@@ -860,7 +853,6 @@ const renderOrderDetail = () => {
                                 <td class="py-2 px-3 font-mono font-black text-emerald-600 dark:text-emerald-400">#${escapeHtml(r.renglon)}</td>
                                 <td class="py-2 px-3 font-bold text-slate-700 dark:text-slate-200">${escapeHtml(r.producto)}</td>
                                 <td class="py-2 px-3 text-center font-black">${Number(r.cantidad) || 0}</td>
-                                ${isAdmin ? `<td class="py-2 px-3 text-right font-mono font-bold text-slate-600 dark:text-slate-300">${formatCurrency((Number(r.cantidad) || 0) * (Number(r.precioUnitario) || 0))}</td>` : ''}
                             </tr>
                         `).join('')}
                     </tbody>
@@ -1649,6 +1641,7 @@ const renderOCRenglonesDraft = () => {
         return;
     }
 
+    const showPrices = isFacturacionUnlocked();
     container.innerHTML = ocRenglonesDraft.map((item, idx) => `
         <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
             <div class="min-w-0">
@@ -1657,7 +1650,7 @@ const renderOCRenglonesDraft = () => {
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-black">${item.cantidad} ud(s)</span>
-                <span class="font-mono text-[11px] font-bold text-slate-500">${formatCurrency(item.cantidad * item.precioUnitario)}</span>
+                ${showPrices ? `<span class="font-mono text-[11px] font-bold text-slate-500">${formatCurrency(item.cantidad * item.precioUnitario)}</span>` : ''}
                 <button type="button" data-remove-oc-renglon="${idx}" class="text-rose-500 hover:text-rose-400 cursor-pointer">
                     <span class="material-symbols-outlined text-[16px]">close</span>
                 </button>
@@ -1668,9 +1661,12 @@ const renderOCRenglonesDraft = () => {
     container.querySelectorAll('[data-remove-oc-renglon]').forEach(btn => {
         btn.addEventListener('click', () => {
             ocRenglonesDraft.splice(Number(btn.dataset.removeOcRenglon), 1);
+            ocRenglonesDirty = true;
             renderOCRenglonesDraft();
-            const sum = ocRenglonesDraft.reduce((s, i) => s + (i.cantidad * i.precioUnitario), 0);
-            if (ocRenglonesDraft.length > 0) document.getElementById('oc-monto').value = sum;
+            if (isFacturacionUnlocked()) {
+                const sum = ocRenglonesDraft.reduce((s, i) => s + (i.cantidad * i.precioUnitario), 0);
+                if (ocRenglonesDraft.length > 0) document.getElementById('oc-monto').value = sum;
+            }
         });
     });
 };
@@ -1736,13 +1732,15 @@ const bindDetailEvents = (order) => {
         document.getElementById('oc-zona').value = order.zona || '';
         document.getElementById('oc-suc').value = order.suc || moduleConfig.defaultSuc;
         document.getElementById('oc-nprd').value = order.nPrd || '';
-        document.getElementById('oc-monto').value = Number(order.monto) || '';
+        const unlocked = syncOcModalMontoVisibility();
+        document.getElementById('oc-monto').value = unlocked ? (Number(order.monto) || '') : '';
         document.getElementById('oc-estado').value = order.estado || 'Pendiente';
         document.getElementById('oc-observaciones').value = order.observaciones || '';
         document.getElementById('oc-pdf-file').value = '';
 
         ocRenglonesDraft = Array.isArray(order.renglones) ? order.renglones.map(r => ({ ...r })) : [];
-        populateRenglonSelect('oc-add-renglon-select', order.zona || '', true);
+        ocRenglonesDirty = false;
+        populateRenglonSelect('oc-add-renglon-select', order.zona || '', unlocked);
         renderOCRenglonesDraft();
         openModal('modal-oc');
     });
@@ -2100,7 +2098,9 @@ const initForms = () => {
         document.getElementById('oc-estado').value = 'Pendiente';
 
         ocRenglonesDraft = [];
-        populateRenglonSelect('oc-add-renglon-select', '', true);
+        ocRenglonesDirty = false;
+        const unlocked = syncOcModalMontoVisibility();
+        populateRenglonSelect('oc-add-renglon-select', '', unlocked);
         renderOCRenglonesDraft();
         openModal('modal-oc');
     });
@@ -2110,12 +2110,12 @@ const initForms = () => {
         const z = getZonaByRegion(e.target.value);
         if (z) {
             document.getElementById('oc-zona').value = z;
-            populateRenglonSelect('oc-add-renglon-select', z, true);
+            populateRenglonSelect('oc-add-renglon-select', z, isFacturacionUnlocked());
         }
     });
 
     document.getElementById('oc-zona')?.addEventListener('change', (e) => {
-        populateRenglonSelect('oc-add-renglon-select', e.target.value, true);
+        populateRenglonSelect('oc-add-renglon-select', e.target.value, isFacturacionUnlocked());
     });
 
     // Agregar renglón al draft de la OC
@@ -2137,12 +2137,15 @@ const initForms = () => {
                 cantidad: qty
             });
         }
+        ocRenglonesDirty = true;
         const zonaEl = document.getElementById('oc-zona');
         if (zonaEl && !zonaEl.value) zonaEl.value = found.zona;
 
         renderOCRenglonesDraft();
-        const total = ocRenglonesDraft.reduce((s, i) => s + (i.cantidad * i.precioUnitario), 0);
-        document.getElementById('oc-monto').value = total;
+        if (isFacturacionUnlocked()) {
+            const total = ocRenglonesDraft.reduce((s, i) => s + (i.cantidad * i.precioUnitario), 0);
+            document.getElementById('oc-monto').value = total;
+        }
         document.getElementById('oc-add-renglon-qty').value = 1;
     });
 
@@ -2183,8 +2186,19 @@ const initForms = () => {
         const zona = document.getElementById('oc-zona').value || getZonaByRegion(regionSanitaria);
         const suc = document.getElementById('oc-suc').value.trim().toUpperCase();
         const nPrd = document.getElementById('oc-nprd').value.trim().toUpperCase();
-        const montoRaw = Number(document.getElementById('oc-monto').value) || 0;
-        const monto = montoRaw > 0 ? montoRaw : ocRenglonesDraft.reduce((s, i) => s + (i.cantidad * i.precioUnitario), 0);
+        const draftMontoSum = ocRenglonesDraft.reduce((s, i) => s + (i.cantidad * i.precioUnitario), 0);
+        let monto = 0;
+        if (isFacturacionUnlocked()) {
+            const montoRaw = Number(document.getElementById('oc-monto').value) || 0;
+            monto = montoRaw > 0 ? montoRaw : draftMontoSum;
+        } else if (editId) {
+            const existingOrder = allOrders.find(o => o.id === editId);
+            monto = (ocRenglonesDirty && ocRenglonesDraft.length > 0)
+                ? draftMontoSum
+                : (Number(existingOrder?.monto) || 0);
+        } else {
+            monto = draftMontoSum;
+        }
         const estado = document.getElementById('oc-estado').value;
         const observaciones = document.getElementById('oc-observaciones').value.trim();
         const pdfFile = document.getElementById('oc-pdf-file').files?.[0] || null;
@@ -2566,7 +2580,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const btnExport = document.getElementById('btn-export-excel');
             const btnConfig = document.getElementById('btn-supervisor-config');
             const btnFactCfg = document.getElementById('btn-fact-to-config');
-            const thMonto = document.getElementById('th-col-monto');
 
             if (isAdmin) {
                 btnNueva?.classList.remove('hidden');
@@ -2577,13 +2590,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 btnConfig?.classList.add('flex');
                 btnFactCfg?.classList.remove('hidden');
                 btnFactCfg?.classList.add('flex');
-                thMonto?.classList.remove('hidden');
             } else {
                 btnNueva?.remove();
                 btnExport?.remove();
                 btnConfig?.remove();
                 btnFactCfg?.remove();
-                thMonto?.remove();
                 document.getElementById('view-supervisor-config')?.remove();
             }
 
