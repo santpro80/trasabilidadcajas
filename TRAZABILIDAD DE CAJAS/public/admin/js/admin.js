@@ -104,8 +104,16 @@ let unsubscribeConfig = null;
 
 let allUsers = [];
 let sectorsList = [];
+let sectorNames = {};
 let usersSearch = '';
 let usersFilterApp = 'todas';
+
+const formatSectorLabel = (code) => {
+    const c = String(code || '').trim();
+    if (!c) return '';
+    const name = sectorNames[c];
+    return name ? `${c} — ${name}` : c;
+};
 
 // --- Helpers ---
 const escapeHtml = (str) => String(str || '')
@@ -369,7 +377,7 @@ const renderUsersTable = () => {
         }).join('') + (isLegacy ? `<span title="Usuario antiguo sin lista explícita (entra a Trazabilidad)" class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/15 text-amber-500 border border-amber-500/30">Legacy TZ</span>` : '');
 
         const roleParts = [];
-        if (u.role) roleParts.push(`TZ: ${u.role}${u.sector ? ` (${u.sector})` : ''}`);
+        if (u.role) roleParts.push(`TZ: ${u.role}${u.sector ? ` (${formatSectorLabel(u.sector)})` : ''}`);
         if (u.role_pedidos) roleParts.push(`PD: ${u.role_pedidos}`);
         if (u.role_deposito) roleParts.push(`DP: ${u.role_deposito}`);
         if (u.role_ordenes_compra) roleParts.push(`OC: ${u.role_ordenes_compra}`);
@@ -467,8 +475,8 @@ const closeEditUserDrawer = () => {
 const populateSectorSelects = () => {
     const regSel = document.getElementById('reg-tz-sector');
     const editSel = document.getElementById('edit-sector');
-    const opts = '<option value="">Sin sector</option>' + sectorsList.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-    if (regSel) regSel.innerHTML = '<option value="" disabled selected>Sector Trazabilidad...</option>' + sectorsList.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    const opts = '<option value="">Sin sector</option>' + sectorsList.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(formatSectorLabel(s))}</option>`).join('');
+    if (regSel) regSel.innerHTML = '<option value="" disabled selected>Sector Trazabilidad...</option>' + sectorsList.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(formatSectorLabel(s))}</option>`).join('');
     if (editSel) editSel.innerHTML = opts;
 };
 
@@ -477,7 +485,7 @@ const renderSectorsChips = () => {
     if (!box) return;
     box.innerHTML = sectorsList.map((s, idx) => `
         <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-500/10 border border-blue-500/25 text-blue-600 dark:text-blue-400 text-xs font-black uppercase">
-            ${escapeHtml(s)}
+            ${escapeHtml(formatSectorLabel(s))}
             <button type="button" data-del-sector="${idx}" class="hover:text-rose-500 cursor-pointer flex items-center" title="Quitar sector">
                 <span class="material-symbols-outlined text-[14px]">close</span>
             </button>
@@ -487,15 +495,20 @@ const renderSectorsChips = () => {
     box.querySelectorAll('[data-del-sector]').forEach(btn => {
         btn.addEventListener('click', async () => {
             const idx = Number(btn.dataset.delSector);
-            const name = sectorsList[idx];
-            if (!confirm(`¿Quitar el sector "${name}" de la lista?`)) return;
-            const next = sectorsList.filter((_, i) => i !== idx);
+            const code = sectorsList[idx];
+            const label = formatSectorLabel(code);
+            if (!confirm(`¿Quitar el sector "${label}" de la lista?`)) return;
+            const nextList = sectorsList.filter((_, i) => i !== idx);
+            const nextNames = { ...sectorNames };
+            delete nextNames[code];
             try {
-                await setDoc(doc(db, 'config', 'sectors_list'), { list: next });
-                sectorsList = next;
+                await setDoc(doc(db, 'config', 'sectors_list'), { list: nextList, names: nextNames });
+                sectorsList = nextList;
+                sectorNames = nextNames;
                 renderSectorsChips();
                 populateSectorSelects();
-                showToast(`Sector ${name} eliminado`);
+                renderUsersTable();
+                showToast(`Sector ${label} eliminado`);
             } catch (err) {
                 showToast('Error al actualizar sectores', 'error');
             }
@@ -507,13 +520,17 @@ const loadSectors = async () => {
     try {
         const snap = await getDoc(doc(db, 'config', 'sectors_list'));
         if (snap.exists() && Array.isArray(snap.data().list)) {
-            sectorsList = snap.data().list;
+            const data = snap.data();
+            sectorsList = data.list;
+            sectorNames = (data.names && typeof data.names === 'object') ? { ...data.names } : {};
         } else {
             sectorsList = ['002', '004', '005', '007', '008'];
-            await setDoc(doc(db, 'config', 'sectors_list'), { list: sectorsList });
+            sectorNames = {};
+            await setDoc(doc(db, 'config', 'sectors_list'), { list: sectorsList, names: sectorNames });
         }
         populateSectorSelects();
         renderSectorsChips();
+        if (allUsers.length > 0) renderUsersTable();
     } catch (err) {
         console.error('Error cargando sectores:', err);
     }
@@ -877,23 +894,30 @@ const bindEvents = () => {
         }
     });
 
-    // Agregar sector
+    // Agregar sector (con código y nombre opcional)
     document.getElementById('btn-admin-add-sector')?.addEventListener('click', async () => {
         const input = document.getElementById('admin-new-sector-input');
+        const nameInput = document.getElementById('admin-new-sector-name-input');
         const val = (input?.value || '').trim().toUpperCase();
+        const nameVal = (nameInput?.value || '').trim().toUpperCase();
         if (!val) return;
         if (sectorsList.includes(val)) {
             showToast('Ese sector ya existe', 'error');
             return;
         }
-        const next = [...sectorsList, val].sort();
+        const nextList = [...sectorsList, val].sort();
+        const nextNames = { ...sectorNames };
+        if (nameVal) nextNames[val] = nameVal;
         try {
-            await setDoc(doc(db, 'config', 'sectors_list'), { list: next });
-            sectorsList = next;
+            await setDoc(doc(db, 'config', 'sectors_list'), { list: nextList, names: nextNames });
+            sectorsList = nextList;
+            sectorNames = nextNames;
             input.value = '';
+            if (nameInput) nameInput.value = '';
             renderSectorsChips();
             populateSectorSelects();
-            showToast(`Sector ${val} agregado`);
+            renderUsersTable();
+            showToast(`Sector ${formatSectorLabel(val)} agregado`);
         } catch (err) {
             showToast('Error al agregar sector', 'error');
         }

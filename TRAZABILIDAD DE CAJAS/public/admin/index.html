@@ -482,8 +482,9 @@
 
                         <div id="admin-sectors-chips" class="flex flex-wrap gap-2"></div>
 
-                        <div class="flex gap-2">
-                            <input id="admin-new-sector-input" type="text" maxlength="10" placeholder="Ej: 009" class="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-black uppercase text-slate-900 dark:text-white outline-none focus:border-blue-500">
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input id="admin-new-sector-input" type="text" maxlength="10" placeholder="Código (Ej: 009)" class="sm:w-32 h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-black uppercase text-slate-900 dark:text-white outline-none focus:border-blue-500">
+                            <input id="admin-new-sector-name-input" type="text" maxlength="40" placeholder="Nombre / Sucursal (Ej: CÓRDOBA)" class="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold uppercase text-slate-900 dark:text-white outline-none focus:border-blue-500">
                             <button id="btn-admin-add-sector" type="button" class="h-10 px-4 rounded-xl bg-villalba-blue hover:bg-blue-600 text-white text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0">
                                 + Agregar
                             </button>
@@ -636,6 +637,6 @@
     </div>
 
     <script type="module" src="../js/global-sidebar.js?v=2.0"></script>
-    <script type="module" src="js/admin.js?v=1.0"></script>
+    <script type="module" src="js/admin.js?v=1.1"></script>
 </body>
 </html>
