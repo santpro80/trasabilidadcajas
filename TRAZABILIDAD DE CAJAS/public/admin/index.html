@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="es" class="dark" translate="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Global — TERIAN Systems</title>
+    <link rel="icon" href="../supervisor/assets/logo.png" type="image/png">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Public Sans"', 'Inter', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace']
+                    },
+                    colors: {
+                        'villalba-blue': '#2563eb'
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body { font-family: 'Public Sans', sans-serif; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            backdrop-filter: blur(12px);
+        }
+        html.dark .glass-panel {
+            background: rgba(22, 30, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+        select {
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.65rem center;
+            background-size: 14px 14px;
+            padding-right: 2rem !important;
+        }
+        @keyframes shakeX {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-7px); }
+            40%, 80% { transform: translateX(7px); }
+        }
+        .animate-shake { animation: shakeX 0.34s ease-in-out; }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-up { animation: fadeUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    </style>
+    <script type="module" src="../js/theme.js"></script>
+</head>
+<body class="bg-slate-100 dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 antialiased min-h-screen flex flex-col transition-colors duration-300">
+
+    <!-- Verificación inicial de sesión -->
+    <div id="auth-gate-overlay" class="fixed inset-0 z-[9999] bg-slate-100 dark:bg-[#0b0f19] flex flex-col items-center justify-center gap-3">
+        <div class="size-12 rounded-2xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-500">
+            <span class="material-symbols-outlined text-2xl animate-spin">sync</span>
+        </div>
+        <p class="text-xs font-black uppercase tracking-[0.2em] text-slate-500">Verificando acceso...</p>
+    </div>
+
+    <!-- Pantalla de bloqueo por contraseña maestra -->
+    <div id="admin-lock-screen" class="hidden fixed inset-0 z-[9500] bg-slate-100 dark:bg-[#0b0f19] items-center justify-center p-4">
+        <div id="admin-lock-card" class="glass-panel rounded-3xl w-full max-w-sm p-7 shadow-2xl border border-slate-200 dark:border-white/10 text-center relative overflow-hidden">
+            <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-violet-500 via-fuchsia-500 to-indigo-500"></div>
+            <div class="size-16 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center mx-auto mb-4 shadow-xl shadow-violet-600/25">
+                <span class="material-symbols-outlined text-3xl">shield_lock</span>
+            </div>
+            <h1 class="text-lg font-black uppercase tracking-wider text-slate-900 dark:text-white">Admin Global</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Ingresá la contraseña de administrador para gestionar usuarios, permisos y configuración del sistema.</p>
+
+            <form id="form-admin-unlock" class="mt-6 space-y-4">
+                <div class="relative">
+                    <input type="password" id="input-admin-pass" required autocomplete="off" placeholder="••••••••" class="w-full h-12 pl-4 pr-11 rounded-2xl bg-slate-50 dark:bg-black/40 border border-slate-200 dark:border-white/10 text-center font-mono text-base font-black tracking-[0.25em] text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500">
+                    <button type="button" data-toggle-pass="input-admin-pass" class="absolute right-3 top-1/2 -translate-y-1/2 size-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">visibility</span>
+                    </button>
+                </div>
+
+                <p id="admin-unlock-error" class="hidden text-xs font-black text-rose-500">Contraseña incorrecta. Intentá nuevamente.</p>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" id="btn-admin-back-home" class="flex-1 h-11 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer">
+                        Volver
+                    </button>
+                    <button type="submit" id="btn-admin-unlock" class="flex-1 h-11 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-violet-600/25 flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer">
+                        <span class="material-symbols-outlined text-[17px]">lock_open</span>
+                        Ingresar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-[#0b0f19]/85 backdrop-blur-xl border-b border-slate-200 dark:border-white/5 h-16 px-4 lg:px-8 flex items-center justify-between gap-4 shrink-0">
+        <div class="header-left flex items-center gap-3 min-w-0">
+            <div class="size-9 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 flex items-center justify-center text-white shadow-lg shadow-violet-600/25 shrink-0">
+                <span class="material-symbols-outlined text-[20px]">admin_panel_settings</span>
+            </div>
+            <div class="min-w-0">
+                <h1 class="text-sm sm:text-base font-black uppercase tracking-wider text-slate-900 dark:text-white truncate">Admin Global</h1>
+                <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 hidden sm:block">TERIAN Systems • Usuarios, Permisos y Seguridad</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <span id="header-user-name" class="hidden md:inline-block text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 mr-1"></span>
+            <button id="btn-admin-lock-now" type="button" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white border border-rose-500/25 text-xs font-black uppercase tracking-wider transition-all cursor-pointer" title="Bloquear panel Admin">
+                <span class="material-symbols-outlined text-[16px]">lock</span>
+                <span class="hidden sm:inline">Bloquear</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Shell Principal (solo visible tras autenticar + contraseña) -->
+    <main id="admin-shell" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-4 lg:px-8 py-6 flex-col gap-5">
+
+        <!-- KPIs Resumen -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="glass-panel rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Usuarios</p>
+                    <p id="kpi-users-total" class="text-2xl font-black text-slate-900 dark:text-white mt-0.5">0</p>
+                </div>
+                <div class="size-10 rounded-xl bg-violet-500/10 text-violet-500 flex items-center justify-center">
+                    <span class="material-symbols-outlined">group</span>
+                </div>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Trazabilidad</p>
+                    <p id="kpi-users-tz" class="text-2xl font-black text-blue-500 mt-0.5">0</p>
+                </div>
+                <div class="size-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center font-black text-xs">TZ</div>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Pedidos</p>
+                    <p id="kpi-users-pd" class="text-2xl font-black text-sky-500 mt-0.5">0</p>
+                </div>
+                <div class="size-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center font-black text-xs">PD</div>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Depósito</p>
+                    <p id="kpi-users-dp" class="text-2xl font-black text-indigo-500 mt-0.5">0</p>
+                </div>
+                <div class="size-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center font-black text-xs">DP</div>
+            </div>
+            <div class="glass-panel rounded-2xl p-4 flex items-center justify-between col-span-2 lg:col-span-1">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Flujos / Compras</p>
+                    <p id="kpi-users-fl-oc" class="text-2xl font-black text-emerald-500 mt-0.5">0 / 0</p>
+                </div>
+                <div class="size-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                    <span class="material-symbols-outlined">apps</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Barra de Tabs -->
+        <nav class="glass-panel rounded-2xl p-1.5 inline-flex items-center gap-1 self-start flex-wrap">
+            <button type="button" data-admin-tab="usuarios" class="admin-tab-btn px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider bg-violet-600 text-white shadow-md shadow-violet-600/20 flex items-center gap-2 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[17px]">manage_accounts</span>
+                Usuarios y Permisos
+            </button>
+            <button type="button" data-admin-tab="registrar" class="admin-tab-btn px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center gap-2 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[17px]">person_add</span>
+                Registrar Usuario
+            </button>
+            <button type="button" data-admin-tab="sistema" class="admin-tab-btn px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center gap-2 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[17px]">settings</span>
+                Sistema y Seguridad
+            </button>
+        </nav>
+
+        <!-- ==================== TAB 1: USUARIOS Y PERMISOS ==================== -->
+        <section id="tab-usuarios" class="fade-up flex flex-col gap-4">
+            <!-- Filtros -->
+            <div class="glass-panel rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center gap-3">
+                <div class="relative flex-1 min-w-[230px]">
+                    <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px]">search</span>
+                    <input type="text" id="users-search-input" placeholder="Buscar por nombre, @usuario o email..." class="w-full h-10 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-violet-500/35 focus:border-violet-500">
+                </div>
+
+                <select id="users-filter-app" class="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
+                    <option value="todas">Todas las Apps</option>
+                    <option value="trazabilidad">Trazabilidad (TZ)</option>
+                    <option value="pedidos">Pedidos (PD)</option>
+                    <option value="deposito">Depósito (DP)</option>
+                    <option value="flujos">Flujos (FL)</option>
+                    <option value="ordenes_compra">Compras (OC)</option>
+                    <option value="admin">Admin Global (AD)</option>
+                    <option value="legacy">Sin lista apps (legacy)</option>
+                </select>
+
+                <span id="users-count-text" class="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">Mostrando 0 de 0</span>
+                <button type="button" id="btn-reload-users" class="h-10 px-3 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-violet-600 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]">refresh</span>
+                    Actualizar
+                </button>
+            </div>
+
+            <!-- Tabla de Usuarios -->
+            <div class="glass-panel rounded-2xl shadow-xl overflow-hidden">
+                <div class="overflow-x-auto custom-scroll">
+                    <table class="w-full text-left border-collapse min-w-[820px]">
+                        <thead class="bg-slate-100/90 dark:bg-slate-900/80 border-b border-slate-200 dark:border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <tr>
+                                <th class="py-3.5 px-4">Usuario</th>
+                                <th class="py-3.5 px-4">Email</th>
+                                <th class="py-3.5 px-4">Apps Habilitadas</th>
+                                <th class="py-3.5 px-4">Roles / Sector</th>
+                                <th class="py-3.5 px-4 text-right w-[130px]">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-tbody" class="divide-y divide-slate-200/70 dark:divide-white/5 text-xs">
+                            <tr>
+                                <td colspan="5" class="py-14 text-center text-slate-400">
+                                    <span class="material-symbols-outlined text-3xl animate-spin mb-2 block">sync</span>
+                                    <p class="text-[11px] font-bold uppercase tracking-widest">Cargando usuarios...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: REGISTRAR USUARIO ==================== -->
+        <section id="tab-registrar" class="hidden fade-up">
+            <div class="glass-panel rounded-3xl p-6 sm:p-8 shadow-xl max-w-3xl mx-auto w-full">
+                <div class="flex items-center gap-3 pb-5 mb-6 border-b border-slate-200 dark:border-white/10">
+                    <div class="size-11 rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-500 flex items-center justify-center shrink-0">
+                        <span class="material-symbols-outlined text-2xl">person_add</span>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-black uppercase tracking-wider text-slate-900 dark:text-white">Registrar Nuevo Usuario</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">El alta se hace en segundo plano sin cerrar tu sesión de administrador.</p>
+                    </div>
+                </div>
+
+                <form id="form-admin-register" class="space-y-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Nombre Completo *</label>
+                            <input type="text" id="reg-name" required placeholder="Ej: Juan Pérez" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Usuario (sin espacios) *</label>
+                            <input type="text" id="reg-username" required placeholder="Ej: JUANPEREZ" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-black uppercase text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Correo Electrónico *</label>
+                        <input type="email" id="reg-email" required placeholder="correo@empresa.com" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Contraseña (mín. 6 caracteres) *</label>
+                            <input type="password" id="reg-password" required minlength="6" autocomplete="new-password" placeholder="••••••" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Confirmar Contraseña *</label>
+                            <input type="password" id="reg-confirm-password" required minlength="6" autocomplete="new-password" placeholder="••••••" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                        </div>
+                    </div>
+
+                    <!-- Apps habilitadas -->
+                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-black/25 border border-slate-200 dark:border-white/10 space-y-3">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-violet-500">Aplicaciones Habilitadas *</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                            <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-white/10 cursor-pointer hover:border-blue-500/40">
+                                <input type="checkbox" id="reg-app-trazabilidad" class="size-4 accent-blue-500">
+                                <span class="text-xs font-black text-slate-800 dark:text-slate-100">Trazabilidad (TZ)</span>
+                            </label>
+                            <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-white/10 cursor-pointer hover:border-sky-500/40">
+                                <input type="checkbox" id="reg-app-pedidos" class="size-4 accent-sky-500">
+                                <span class="text-xs font-black text-slate-800 dark:text-slate-100">Pedidos Internos (PD)</span>
+                            </label>
+                            <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-white/10 cursor-pointer hover:border-indigo-500/40">
+                                <input type="checkbox" id="reg-app-deposito" class="size-4 accent-indigo-500">
+                                <span class="text-xs font-black text-slate-800 dark:text-slate-100">Depósito (DP)</span>
+                            </label>
+                            <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-white/10 cursor-pointer hover:border-cyan-500/40">
+                                <input type="checkbox" id="reg-app-flujos" class="size-4 accent-cyan-500">
+                                <span class="text-xs font-black text-slate-800 dark:text-slate-100">Flujos y Procesos (FL)</span>
+                            </label>
+                            <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-white/10 cursor-pointer hover:border-emerald-500/40">
+                                <input type="checkbox" id="reg-app-ordenes-compra" class="size-4 accent-emerald-500">
+                                <span class="text-xs font-black text-slate-800 dark:text-slate-100">Órdenes de Compra (OC)</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Config condicional Trazabilidad -->
+                    <div id="reg-cfg-trazabilidad" class="hidden p-4 rounded-2xl bg-blue-500/5 border border-blue-500/20 space-y-3">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-blue-500">Configuración Trazabilidad</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <select id="reg-tz-sector" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none"></select>
+                            <select id="reg-tz-role" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                                <option value="operario">Operario</option>
+                                <option value="supervisor">Supervisor</option>
+                                <option value="mantenimiento">Mantenimiento</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Config condicional Pedidos -->
+                    <div id="reg-cfg-pedidos" class="hidden p-4 rounded-2xl bg-sky-500/5 border border-sky-500/20 space-y-3">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-sky-500">Configuración Pedidos Internos</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <select id="reg-pd-sector" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                                <option value="" disabled selected>Sector Pedidos...</option>
+                                <option value="Mecanizado">Mecanizado</option>
+                                <option value="Depósito">Depósito</option>
+                                <option value="Dirección Técnica">Dirección Técnica</option>
+                                <option value="Lavado">Lavado</option>
+                                <option value="Reacondicionamiento de Cajas">Reacondicionamiento de Cajas</option>
+                                <option value="Pulido">Pulido</option>
+                                <option value="Reparación de Cajas">Reparación de Cajas</option>
+                                <option value="Oficina Técnica">Oficina Técnica</option>
+                                <option value="Logística">Logística</option>
+                                <option value="Expedición">Expedición</option>
+                                <option value="Reacondicionamiento de Motores">Reacondicionamiento de Motores</option>
+                                <option value="Laboratorio">Laboratorio</option>
+                                <option value="Comercio">Comercio</option>
+                                <option value="Sucursales">Sucursales</option>
+                            </select>
+                            <select id="reg-pd-role" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                                <option value="operario">Operario Básico</option>
+                                <option value="supervisor">Supervisor / Administrador</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Config condicional Depósito -->
+                    <div id="reg-cfg-deposito" class="hidden p-4 rounded-2xl bg-indigo-500/5 border border-indigo-500/20 space-y-3">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-indigo-500">Configuración Depósito</p>
+                        <select id="reg-dp-role" class="w-full sm:w-1/2 h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                            <option value="operario">Operario</option>
+                            <option value="supervisor">Supervisor</option>
+                        </select>
+                    </div>
+
+                    <!-- Config condicional Órdenes de Compra -->
+                    <div id="reg-cfg-ordenes-compra" class="hidden p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-3">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-emerald-500">Configuración Órdenes de Compra</p>
+                        <select id="reg-oc-role" class="w-full sm:w-1/2 h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                            <option value="operario">Operario (Solo ve lo que sube)</option>
+                            <option value="admin">Admin / Supervisor (Ve todo)</option>
+                        </select>
+                    </div>
+
+                    <p id="reg-feedback" class="hidden text-xs font-bold text-center"></p>
+
+                    <div class="flex justify-end pt-2">
+                        <button type="submit" id="btn-submit-register" class="px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-violet-600/25 flex items-center gap-2 transition-all active:scale-95 cursor-pointer">
+                            <span class="material-symbols-outlined text-[18px]">person_add</span>
+                            Crear Usuario
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 3: SISTEMA Y SEGURIDAD ==================== -->
+        <section id="tab-sistema" class="hidden fade-up">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Contraseña Maestra del Panel Admin -->
+                <div class="lg:col-span-6 glass-panel rounded-3xl p-6 shadow-xl flex flex-col gap-5">
+                    <div class="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-white/10 pb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="size-11 rounded-2xl bg-violet-500/15 border border-violet-500/30 text-violet-500 flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-2xl">key</span>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Contraseña Panel Admin</h3>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Clave maestra requerida para ingresar a este módulo.</p>
+                            </div>
+                        </div>
+                        <span id="cfg-admin-pass-badge" class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/30 shrink-0">Inicial</span>
+                    </div>
+
+                    <form id="form-admin-pass" class="space-y-4">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Nueva Contraseña *</label>
+                            <div class="relative">
+                                <input type="password" id="cfg-admin-new-pass" required minlength="4" maxlength="32" autocomplete="new-password" placeholder="Mínimo 4 caracteres" class="w-full h-11 pl-4 pr-11 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-sm font-bold text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                                <button type="button" data-toggle-pass="cfg-admin-new-pass" class="absolute right-2.5 top-1/2 -translate-y-1/2 size-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                                    <span class="material-symbols-outlined text-[18px]">visibility</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">Confirmar Nueva Contraseña *</label>
+                            <div class="relative">
+                                <input type="password" id="cfg-admin-confirm-pass" required minlength="4" maxlength="32" autocomplete="new-password" placeholder="Repetí la contraseña" class="w-full h-11 pl-4 pr-11 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-sm font-bold text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                                <button type="button" data-toggle-pass="cfg-admin-confirm-pass" class="absolute right-2.5 top-1/2 -translate-y-1/2 size-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                                    <span class="material-symbols-outlined text-[18px]">visibility</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <p id="cfg-admin-pass-feedback" class="hidden text-xs font-bold"></p>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <button type="button" id="btn-reset-admin-pass" class="px-3.5 py-2.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-amber-500 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer">
+                                <span class="material-symbols-outlined text-[16px]">restart_alt</span>
+                                Restablecer
+                            </button>
+                            <button type="submit" id="btn-save-admin-pass" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-violet-600/25 flex items-center gap-2 transition-all cursor-pointer">
+                                <span class="material-symbols-outlined text-[17px]">save</span>
+                                Guardar Contraseña
+                            </button>
+                        </div>
+                    </form>
+
+                    <div id="cfg-admin-pass-meta" class="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-100/70 dark:bg-black/25 border border-slate-200/70 dark:border-white/5 rounded-xl px-3.5 py-2.5">
+                        Almacenada con hash SHA-256 en Firestore.
+                    </div>
+                </div>
+
+                <!-- Token OneDrive + Sectores -->
+                <div class="lg:col-span-6 flex flex-col gap-5">
+                    <!-- Token OneDrive -->
+                    <div class="glass-panel rounded-3xl p-6 shadow-xl flex flex-col gap-4">
+                        <div class="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-white/10 pb-3.5">
+                            <div class="flex items-center gap-3">
+                                <div class="size-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center shrink-0">
+                                    <span class="material-symbols-outlined text-xl">cloud_sync</span>
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Token OneDrive (Global)</h3>
+                                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Compartido por Trazabilidad y Órdenes de Compra.</p>
+                                </div>
+                            </div>
+                            <span id="admin-od-pill" class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider bg-slate-500/15 text-slate-400 border border-slate-500/30 shrink-0">Verificando...</span>
+                        </div>
+
+                        <p id="admin-od-meta" class="text-[11px] text-slate-500 dark:text-slate-400">Cargando estado del token en Firebase...</p>
+
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input id="admin-od-input" type="text" placeholder="Pegar nuevo Refresh Token (M.C501...)" class="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-emerald-500">
+                            <button id="btn-admin-save-od" type="button" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0">
+                                Validar y Guardar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sectores de Trazabilidad -->
+                    <div class="glass-panel rounded-3xl p-6 shadow-xl flex flex-col gap-4">
+                        <div class="flex items-center gap-3 border-b border-slate-200 dark:border-white/10 pb-3.5">
+                            <div class="size-10 rounded-2xl bg-blue-500/15 border border-blue-500/30 text-blue-500 flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-xl">domain</span>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">Sectores (Trazabilidad)</h3>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400">Códigos de sucursal disponibles para asignar usuarios.</p>
+                            </div>
+                        </div>
+
+                        <div id="admin-sectors-chips" class="flex flex-wrap gap-2"></div>
+
+                        <div class="flex gap-2">
+                            <input id="admin-new-sector-input" type="text" maxlength="10" placeholder="Ej: 009" class="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-black uppercase text-slate-900 dark:text-white outline-none focus:border-blue-500">
+                            <button id="btn-admin-add-sector" type="button" class="h-10 px-4 rounded-xl bg-villalba-blue hover:bg-blue-600 text-white text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0">
+                                + Agregar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== DRAWER EDITAR USUARIO ==================== -->
+    <div id="drawer-edit-user" class="fixed inset-0 z-[100] hidden">
+        <div id="drawer-user-backdrop" class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm"></div>
+        <aside class="absolute inset-y-0 right-0 w-full max-w-xl bg-white dark:bg-[#111827] border-l border-slate-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-[#0b0f19]/90">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-violet-500">manage_accounts</span>
+                    <div class="min-w-0">
+                        <h3 id="edit-drawer-title" class="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white truncate">Editar Usuario</h3>
+                        <p id="edit-drawer-subtitle" class="text-[10px] font-bold text-slate-400 truncate"></p>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-user-drawer" class="size-8 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-500 flex items-center justify-center cursor-pointer transition-colors">
+                    <span class="material-symbols-outlined text-[18px]">close</span>
+                </button>
+            </div>
+
+            <form id="form-edit-user" class="flex-1 overflow-y-auto custom-scroll p-5 sm:p-6 space-y-5">
+                <input type="hidden" id="edit-user-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Nombre Completo</label>
+                        <input type="text" id="edit-name" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-violet-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Usuario</label>
+                        <input type="text" id="edit-username" readonly class="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-black/20 border border-slate-200 dark:border-white/5 text-xs font-mono font-bold text-slate-500 cursor-not-allowed">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Email</label>
+                    <input type="text" id="edit-email" readonly class="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-black/20 border border-slate-200 dark:border-white/5 text-xs font-bold text-slate-500 cursor-not-allowed">
+                </div>
+
+                <!-- Apps Habilitadas -->
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-black/25 border border-slate-200 dark:border-white/10 space-y-2.5">
+                    <p class="text-[10px] font-black uppercase tracking-widest text-violet-500">Aplicaciones Habilitadas</p>
+                    <label class="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-200/40 dark:hover:bg-white/5 cursor-pointer">
+                        <input type="checkbox" id="edit-app-trazabilidad" class="size-4 accent-blue-500">
+                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Acceso a Trazabilidad de Cajas (TZ)</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-200/40 dark:hover:bg-white/5 cursor-pointer">
+                        <input type="checkbox" id="edit-app-pedidos" class="size-4 accent-sky-500">
+                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Acceso a Pedidos Internos (PD)</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-200/40 dark:hover:bg-white/5 cursor-pointer">
+                        <input type="checkbox" id="edit-app-deposito" class="size-4 accent-indigo-500">
+                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Acceso a Depósito (DP)</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-200/40 dark:hover:bg-white/5 cursor-pointer">
+                        <input type="checkbox" id="edit-app-flujos" class="size-4 accent-cyan-500">
+                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Acceso a Flujos y Procesos (FL)</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-200/40 dark:hover:bg-white/5 cursor-pointer">
+                        <input type="checkbox" id="edit-app-ordenes-compra" class="size-4 accent-emerald-500">
+                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Acceso a Órdenes de Compra (OC)</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-2 rounded-xl hover:bg-violet-500/10 cursor-pointer border border-violet-500/20">
+                        <input type="checkbox" id="edit-app-admin" class="size-4 accent-violet-500">
+                        <span class="text-xs font-black text-violet-600 dark:text-violet-400">Acceso a Admin Global (AD)</span>
+                    </label>
+                </div>
+
+                <!-- Trazabilidad config -->
+                <div id="edit-cfg-trazabilidad" class="p-4 rounded-2xl bg-blue-500/5 border border-blue-500/20 space-y-3">
+                    <p class="text-[10px] font-black uppercase tracking-widest text-blue-500">Rol y Sector (Trazabilidad)</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <select id="edit-role" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                            <option value="operario">Operario</option>
+                            <option value="supervisor">Supervisor</option>
+                            <option value="mantenimiento">Mantenimiento</option>
+                        </select>
+                        <select id="edit-sector" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none"></select>
+                    </div>
+                </div>
+
+                <!-- Pedidos config -->
+                <div id="edit-cfg-pedidos" class="hidden p-4 rounded-2xl bg-sky-500/5 border border-sky-500/20 space-y-3">
+                    <p class="text-[10px] font-black uppercase tracking-widest text-sky-500">Rol y Sector (Pedidos Internos)</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <select id="edit-role-pedidos" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                            <option value="operario">Operario</option>
+                            <option value="supervisor">Supervisor</option>
+                        </select>
+                        <select id="edit-sector-pedidos" class="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                            <option value="">Sin sector</option>
+                            <option value="Mecanizado">Mecanizado</option>
+                            <option value="Depósito">Depósito</option>
+                            <option value="Dirección Técnica">Dirección Técnica</option>
+                            <option value="Lavado">Lavado</option>
+                            <option value="Reacondicionamiento de Cajas">Reacondicionamiento de Cajas</option>
+                            <option value="Pulido">Pulido</option>
+                            <option value="Reparación de Cajas">Reparación de Cajas</option>
+                            <option value="Oficina Técnica">Oficina Técnica</option>
+                            <option value="Logística">Logística</option>
+                            <option value="Expedición">Expedición</option>
+                            <option value="Reacondicionamiento de Motores">Reacondicionamiento de Motores</option>
+                            <option value="Laboratorio">Laboratorio</option>
+                            <option value="Comercio">Comercio</option>
+                            <option value="Sucursales">Sucursales</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Depósito config -->
+                <div id="edit-cfg-deposito" class="hidden p-4 rounded-2xl bg-indigo-500/5 border border-indigo-500/20 space-y-3">
+                    <p class="text-[10px] font-black uppercase tracking-widest text-indigo-500">Rol (Depósito)</p>
+                    <select id="edit-role-deposito" class="w-full h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                        <option value="operario">Operario</option>
+                        <option value="supervisor">Supervisor</option>
+                    </select>
+                </div>
+
+                <!-- Órdenes de Compra config -->
+                <div id="edit-cfg-ordenes-compra" class="hidden p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-3">
+                    <p class="text-[10px] font-black uppercase tracking-widest text-emerald-500">Rol (Órdenes de Compra)</p>
+                    <select id="edit-role-ordenes-compra" class="w-full h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white outline-none">
+                        <option value="operario">Operario (Solo ve lo que sube)</option>
+                        <option value="admin">Admin / Supervisor (Ve todo)</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-white/10">
+                    <button type="button" id="btn-cancel-user-drawer" class="px-4 py-2.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-black uppercase tracking-wider cursor-pointer">Cancelar</button>
+                    <button type="submit" id="btn-save-user" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-violet-600/25 flex items-center gap-2 cursor-pointer">
+                        <span class="material-symbols-outlined text-[16px]">save</span>
+                        Guardar Cambios
+                    </button>
+                </div>
+            </form>
+        </aside>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-6 right-6 z-[200] px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-black uppercase tracking-wider transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <span id="toast-icon" class="material-symbols-outlined text-[18px]">check_circle</span>
+        <span id="toast-text">Guardado</span>
+    </div>
+
+    <script type="module" src="../js/global-sidebar.js?v=2.0"></script>
+    <script type="module" src="js/admin.js?v=1.0"></script>
+</body>
+</html>

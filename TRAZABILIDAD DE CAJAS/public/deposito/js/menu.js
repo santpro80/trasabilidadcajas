@@ -3,7 +3,7 @@ import { requireDepositoAuth } from './firebase-config-deposito.js';
 document.addEventListener('DOMContentLoaded', async () => {
     try {
         const authData = await requireDepositoAuth(['supervisor', 'operario']);
-        const role = authData.userData.role || 'operario';
+        const role = authData.userData.role_deposito || authData.userData.role || 'operario';
         const isSupervisor = role === 'supervisor';
 
         const nameSpan = document.getElementById('user-display-name');
@@ -91,17 +91,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 link: 'migracion.html',
                 bg: 'bg-amber-50 dark:bg-amber-500/10',
                 text: 'text-amber-600 dark:text-amber-400',
-                roles: ['supervisor'],
-                col: 'administracion'
-            },
-            {
-                id: 'usuarios',
-                title: 'Gestión Usuarios',
-                desc: 'Administrar permisos',
-                icon: 'group',
-                link: 'gestion-usuarios.html',
-                bg: 'bg-fuchsia-50 dark:bg-fuchsia-500/10',
-                text: 'text-fuchsia-600 dark:text-fuchsia-400',
                 roles: ['supervisor'],
                 col: 'administracion'
             },

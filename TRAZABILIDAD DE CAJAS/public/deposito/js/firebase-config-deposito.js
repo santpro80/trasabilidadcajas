@@ -32,25 +32,41 @@ export const requireDepositoAuth = (allowedRoles = ['supervisor', 'operario']) =
                 const userDoc = await getDoc(doc(principalDb, "users", user.uid));
                 if (userDoc.exists()) {
                     const userData = userDoc.data();
-                    const role = userData.role || 'operario'; // Default
-                    
-                    if (!allowedRoles.includes(role)) {
-                        if (role === 'operario') {
-                            window.location.href = 'carga-datos.html';
+                    const userApps = Array.isArray(userData.apps) ? userData.apps : [];
+                    const role = userData.role_deposito || userData.role || 'operario';
+
+                    localStorage.setItem('userApps', JSON.stringify(userApps));
+                    localStorage.setItem('roleDeposito', role);
+                    localStorage.setItem('userEmail', String(userData.email || user.email || '').toLowerCase());
+                    if (userData.name) localStorage.setItem('userName', userData.name);
+                    if (typeof window.refreshGlobalSidebar === 'function') window.refreshGlobalSidebar();
+
+                    if (!userApps.includes('deposito')) {
+                        if (userApps.includes('trazabilidad')) {
+                            const f = userData.role === 'supervisor' ? 'supervisor' : userData.role === 'mantenimiento' ? 'mantenimiento' : 'operario';
+                            window.location.href = `../${f}/menu.html`;
+                        } else if (userApps.includes('pedidos')) {
+                            window.location.href = '../pedidos-internos/menu.html';
+                        } else if (userApps.includes('flujos')) {
+                            window.location.href = '../flujos/index.html';
+                        } else if (userApps.includes('ordenes_compra')) {
+                            window.location.href = '../ordenes-compra/index.html';
                         } else {
-                            window.location.href = '../menu-principal.html'; 
+                            window.location.href = '../login.html';
                         }
                         reject('Unauthorized');
-                    } else {
-                        resolve({ user, userData });
+                        return;
                     }
-                } else {
-                    if (allowedRoles.includes('operario')) {
-                        resolve({ user, userData: { role: 'operario', name: user.email }});
-                    } else {
+
+                    if (!allowedRoles.includes(role)) {
                         window.location.href = 'carga-datos.html';
                         reject('Unauthorized');
+                    } else {
+                        resolve({ user, userData: { ...userData, role } });
                     }
+                } else {
+                    window.location.href = '../login.html';
+                    reject('Unauthorized');
                 }
             } catch (error) {
                 console.error(error);

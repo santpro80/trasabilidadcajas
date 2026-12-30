@@ -14,18 +14,32 @@ function initFlujos() {
     }
     try {
       const userSnap = await getDoc(doc(db, 'users', user.uid));
-      if (userSnap.exists()) {
-        const userData = userSnap.data();
-        const userApps = Array.isArray(userData.apps) ? userData.apps : [];
-        localStorage.setItem('userApps', JSON.stringify(userApps));
-        if (typeof window.refreshGlobalSidebar === 'function') {
-          window.refreshGlobalSidebar();
-        }
-        if (!userApps.includes('flujos')) {
+      if (!userSnap.exists()) {
+        window.location.href = '../login.html';
+        return;
+      }
+      const userData = userSnap.data();
+      const userApps = Array.isArray(userData.apps) ? userData.apps : [];
+      localStorage.setItem('userApps', JSON.stringify(userApps));
+      localStorage.setItem('userEmail', String(userData.email || user.email || '').toLowerCase());
+      if (userData.name) localStorage.setItem('userName', userData.name);
+      if (typeof window.refreshGlobalSidebar === 'function') {
+        window.refreshGlobalSidebar();
+      }
+      if (!userApps.includes('flujos')) {
+        if (userApps.includes('trazabilidad')) {
           const roleFolder = userData.role === 'supervisor' ? 'supervisor' : userData.role === 'mantenimiento' ? 'mantenimiento' : 'operario';
           window.location.href = `../${roleFolder}/menu.html`;
-          return;
+        } else if (userApps.includes('pedidos')) {
+          window.location.href = '../pedidos-internos/menu.html';
+        } else if (userApps.includes('deposito')) {
+          window.location.href = '../deposito/menu.html';
+        } else if (userApps.includes('ordenes_compra')) {
+          window.location.href = '../ordenes-compra/index.html';
+        } else {
+          window.location.href = '../login.html';
         }
+        return;
       }
     } catch (err) {
       console.error('Error verificando permisos de Flujos:', err);

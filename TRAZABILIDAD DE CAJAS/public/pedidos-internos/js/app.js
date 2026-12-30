@@ -10,21 +10,39 @@ export function initApp() {
     return new Promise((resolve) => {
         onAuthStateChanged(auth, async (user) => {
             if (user) {
-                const userApps = JSON.parse(localStorage.getItem('userApps') || '[]');
-
+                let userApps = [];
                 let rolePedidos = 'operario';
+                let userName = localStorage.getItem('userName') || user.email;
+                let userEmail = String(user.email || '').toLowerCase();
                 try {
                     const snap = await getDoc(doc(db, 'users', user.uid));
                     if (snap.exists()) {
-                        rolePedidos = snap.data().role_pedidos || 'operario';
+                        const d = snap.data();
+                        rolePedidos = d.role_pedidos || d.role || 'operario';
+                        userApps = Array.isArray(d.apps) ? d.apps : [];
+                        userName = d.name || userName;
+                        userEmail = String(d.email || userEmail).toLowerCase();
+                        localStorage.setItem('userApps', JSON.stringify(userApps));
+                        localStorage.setItem('rolePedidos', rolePedidos);
+                        localStorage.setItem('userName', userName);
+                        localStorage.setItem('userEmail', userEmail);
+                        if (typeof window.refreshGlobalSidebar === 'function') window.refreshGlobalSidebar();
                     }
                 } catch (e) { console.error('Error fetching role pedidos', e); }
 
-                const userName = localStorage.getItem('userName') || user.email;
-
                 if (!userApps.includes('pedidos')) {
-                    alert("No tienes permiso para acceder a Pedidos Internos.");
-                    window.location.href = '../login.html';
+                    if (userApps.includes('trazabilidad')) {
+                        const r = localStorage.getItem('userRole') || 'operario';
+                        window.location.href = `../${r === 'supervisor' ? 'supervisor' : r === 'mantenimiento' ? 'mantenimiento' : 'operario'}/menu.html`;
+                    } else if (userApps.includes('deposito')) {
+                        window.location.href = '../deposito/menu.html';
+                    } else if (userApps.includes('flujos')) {
+                        window.location.href = '../flujos/index.html';
+                    } else if (userApps.includes('ordenes_compra')) {
+                        window.location.href = '../ordenes-compra/index.html';
+                    } else {
+                        window.location.href = '../login.html';
+                    }
                     return;
                 }
 

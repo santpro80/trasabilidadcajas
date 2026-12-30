@@ -8,7 +8,7 @@ export function initGlobalSidebar() {
         const sc = document.createElement('script');
         sc.src = "https://cdn.tailwindcss.com";
         sc.id = 'tailwind-globals';
-        
+
         sc.onload = () => {
             const config = document.createElement('script');
             config.textContent = `
@@ -44,41 +44,57 @@ export function initGlobalSidebar() {
     const userRoleTrazabilidad = localStorage.getItem('userRole') || 'operario';
     const rawRolePedidos = localStorage.getItem('rolePedidos');
     const rawRoleDeposito = localStorage.getItem('roleDeposito');
-    
+
     const userRolePedidos = rawRolePedidos || userRoleTrazabilidad;
     const userRoleDeposito = rawRoleDeposito || userRoleTrazabilidad;
-    
+
     const userName = localStorage.getItem('userName') || 'Usuario';
-    
-    // Use ONLY apps explicitly habilitated in the database
-    let userApps = JSON.parse(localStorage.getItem('userApps') || '["trazabilidad"]');
-    
+    const userEmail = (localStorage.getItem('userEmail') || '').toLowerCase();
+    const OWNER_EMAILS = ['santiagoezequielgil@gmail.com'];
+
+    // Solo las apps explícitamente habilitadas en la base de datos (sin defaults falsos)
+    let userApps = [];
+    try {
+        const parsed = JSON.parse(localStorage.getItem('userApps') || '[]');
+        userApps = Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+        userApps = [];
+    }
+
+    const canAccessAdmin = userApps.includes('admin') || OWNER_EMAILS.includes(userEmail);
+
     // Detect current app context
     const path = window.location.pathname;
     const isPedidosContext = path.includes('pedidos-internos');
     const isDepositoContext = path.includes('deposito');
     const isFlujosContext = path.includes('flujos');
     const isOrdenesCompraContext = path.includes('ordenes-compra');
-    
+    const isAdminContext = /\/admin(\/|$)/.test(path);
+    const isTrazabilidadContext = !isPedidosContext && !isDepositoContext && !isFlujosContext && !isOrdenesCompraContext && !isAdminContext;
+
     let currentRole;
     if (isPedidosContext) currentRole = userRolePedidos;
     else if (isDepositoContext) currentRole = userRoleDeposito;
     else currentRole = userRoleTrazabilidad;
 
-    const displayedRoleLabel = isOrdenesCompraContext ? 'Órdenes de Compra' : currentRole;
+    const displayedRoleLabel = isAdminContext
+        ? 'Admin Global'
+        : isOrdenesCompraContext
+            ? 'Órdenes de Compra'
+            : currentRole;
 
     const isSupervisor = currentRole === 'supervisor';
     const isMantenimiento = currentRole === 'mantenimiento';
 
-    // 3. App Buttons HTML
+    // 3. App Switcher Buttons HTML (cada app es independiente)
     let appsHtml = '';
     if (userApps.includes('trazabilidad')) {
         appsHtml += `
-            <button onclick="window.location.href='${baseRoot}supervisor/menu.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${!isPedidosContext && !isDepositoContext && !isFlujosContext && !isOrdenesCompraContext ? 'bg-blue-500/20 border-blue-500/40 shadow-lg shadow-blue-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
+            <button onclick="window.location.href='${baseRoot}${userRoleTrazabilidad}/menu.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${isTrazabilidadContext ? 'bg-blue-500/20 border-blue-500/40 shadow-lg shadow-blue-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
                 <div class="size-10 rounded-xl bg-gradient-to-br from-[#6e8efb] to-[#a777e3] flex items-center justify-center">
                     <span class="text-white font-black text-xs">TZ</span>
                 </div>
-                <span class="text-[8px] font-black ${!isPedidosContext && !isDepositoContext && !isFlujosContext && !isOrdenesCompraContext ? 'text-blue-500' : 'text-slate-500'} uppercase tracking-widest text-center">Trazabilidad</span>
+                <span class="text-[8px] font-black ${isTrazabilidadContext ? 'text-blue-500' : 'text-slate-500'} uppercase tracking-widest text-center">Trazabilidad</span>
             </button>
         `;
     }
@@ -92,7 +108,6 @@ export function initGlobalSidebar() {
             </button>
         `;
     }
-    
     if (userApps.includes('deposito')) {
         appsHtml += `
             <button onclick="window.location.href='${baseRoot}deposito/menu.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${isDepositoContext ? 'bg-indigo-500/20 border-indigo-500/40 shadow-lg shadow-indigo-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
@@ -103,18 +118,16 @@ export function initGlobalSidebar() {
             </button>
         `;
     }
-
     if (userApps.includes('flujos')) {
         appsHtml += `
-            <button onclick="window.location.href='${baseRoot}flujos/index.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${isFlujosContext ? 'bg-indigo-500/20 border-indigo-500/40 shadow-lg shadow-indigo-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
+            <button onclick="window.location.href='${baseRoot}flujos/index.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${isFlujosContext ? 'bg-cyan-500/20 border-cyan-500/40 shadow-lg shadow-cyan-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
                 <div class="size-10 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center">
                     <span class="text-white font-black text-xs">FL</span>
                 </div>
-                <span class="text-[8px] font-black ${isFlujosContext ? 'text-indigo-500' : 'text-slate-500'} uppercase tracking-widest text-center">Flujos</span>
+                <span class="text-[8px] font-black ${isFlujosContext ? 'text-cyan-500' : 'text-slate-500'} uppercase tracking-widest text-center">Flujos</span>
             </button>
         `;
     }
-
     if (userApps.includes('ordenes_compra')) {
         appsHtml += `
             <button onclick="window.location.href='${baseRoot}ordenes-compra/index.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${isOrdenesCompraContext ? 'bg-emerald-500/20 border-emerald-500/40 shadow-lg shadow-emerald-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
@@ -125,22 +138,34 @@ export function initGlobalSidebar() {
             </button>
         `;
     }
+    if (canAccessAdmin) {
+        appsHtml += `
+            <button onclick="window.location.href='${baseRoot}admin/index.html'" class="flex flex-col items-center gap-2 p-3 rounded-xl ${isAdminContext ? 'bg-violet-500/20 border-violet-500/40 shadow-lg shadow-violet-500/10' : 'bg-slate-200/50 dark:bg-slate-800/40 border-slate-300 dark:border-slate-800'} border cursor-pointer lg:hover:-translate-y-1 transition-all">
+                <div class="size-10 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 flex items-center justify-center">
+                    <span class="text-white font-black text-xs">AD</span>
+                </div>
+                <span class="text-[8px] font-black ${isAdminContext ? 'text-violet-500' : 'text-slate-500'} uppercase tracking-widest text-center">Admin</span>
+            </button>
+        `;
+    }
 
-    // 4. Quick Access Menu Generation
+    // 4. Quick Access Menu Generation (solo accesos internos de LA app actual)
     const menuItems = [];
 
-    if (isOrdenesCompraContext) {
-        const base = `${baseRoot}ordenes-compra/`;
-        menuItems.push({ label: 'Órdenes de Compra', icon: 'shopping_bag', link: base + 'index.html' });
+    if (isAdminContext) {
+        menuItems.push({ label: 'Panel Admin Global', icon: 'admin_panel_settings', link: `${baseRoot}admin/index.html` });
+    } else if (isOrdenesCompraContext) {
+        menuItems.push({ label: 'Órdenes de Compra', icon: 'shopping_bag', link: `${baseRoot}ordenes-compra/index.html` });
     } else if (isFlujosContext) {
-        const base = `${baseRoot}flujos/`;
-        menuItems.push({ label: 'Diagramas de Flujo', icon: 'account_tree', link: base + 'index.html' });
+        menuItems.push({ label: 'Diagramas de Flujo', icon: 'account_tree', link: `${baseRoot}flujos/index.html` });
     } else if (isPedidosContext) {
         const base = `${baseRoot}pedidos-internos/`;
         menuItems.push({ label: 'Mis Pedidos', icon: 'receipt_long', link: base + 'mis-pedidos.html' });
-        menuItems.push({ label: 'Gestión Pedidos', icon: 'inventory_2', link: base + 'gestion-pedidos.html' });
-        menuItems.push({ label: 'Panel Admin', icon: 'admin_panel_settings', link: base + 'panel-admin.html' });
-        menuItems.push({ label: 'Reportes', icon: 'bar_chart', link: base + 'reportes.html' });
+        if (isSupervisor) {
+            menuItems.push({ label: 'Gestión Pedidos', icon: 'inventory_2', link: base + 'gestion-pedidos.html' });
+            menuItems.push({ label: 'Panel Admin', icon: 'admin_panel_settings', link: base + 'panel-admin.html' });
+            menuItems.push({ label: 'Reportes', icon: 'bar_chart', link: base + 'reportes.html' });
+        }
         menuItems.push({ label: 'Configuración', icon: 'settings', link: base + 'configuracion.html' });
     } else if (isDepositoContext) {
         const base = `${baseRoot}deposito/`;
@@ -152,7 +177,6 @@ export function initGlobalSidebar() {
             menuItems.push({ label: 'Listado de Ítems / Stock', icon: 'category', link: base + 'catalogo.html' });
             menuItems.push({ label: 'Estadísticas', icon: 'bar_chart', link: base + 'estadisticas.html' });
             menuItems.push({ label: 'Migración CSV', icon: 'upload_file', link: base + 'migracion.html' });
-            menuItems.push({ label: 'Gestión Usuarios', icon: 'group', link: base + 'gestion-usuarios.html' });
             menuItems.push({ label: 'Ajuste de Stock', icon: 'edit_document', link: base + 'ajuste-stock.html' });
         }
     } else {
@@ -169,7 +193,6 @@ export function initGlobalSidebar() {
             menuItems.push({ label: 'Informe Diario', icon: 'today', link: base + 'informe-diario.html' });
             menuItems.push({ label: 'Estadísticas', icon: 'monitoring', link: base + 'estadisticas.html' });
             menuItems.push({ label: 'Catálogo de Ítems', icon: 'category', link: base + 'catalogo-items.html' });
-            menuItems.push({ label: 'Usuarios App', icon: 'manage_accounts', link: base + 'gestion-usuarios.html' });
             menuItems.push({ label: 'Buscar Reporte', icon: 'manage_search', link: base + 'buscar-reporte.html' });
         }
     }
@@ -184,7 +207,19 @@ export function initGlobalSidebar() {
         `;
     });
 
-    // 5. Drawer HTML (MATCHING SCREENSHOT)
+    const currentAppHome = isAdminContext
+        ? `${baseRoot}admin/index.html`
+        : isOrdenesCompraContext
+            ? `${baseRoot}ordenes-compra/index.html`
+            : isFlujosContext
+                ? `${baseRoot}flujos/index.html`
+                : isPedidosContext
+                    ? `${baseRoot}pedidos-internos/menu.html`
+                    : isDepositoContext
+                        ? `${baseRoot}deposito/menu.html`
+                        : `${baseRoot}${userRoleTrazabilidad}/menu.html`;
+
+    // 5. Drawer HTML
     const sidebarHtml = `
         <div id="global-sidebar-overlay" style="display: none;" class="fixed inset-0 bg-black/60 z-[99998] hidden backdrop-blur-sm transition-opacity" onclick="toggleGlobalSidebar()"></div>
         <aside id="global-side-drawer" style="display: none; font-family: 'Inter', sans-serif;" class="fixed inset-y-0 left-0 z-[99999] w-72 bg-slate-50 dark:bg-[#161e2a] border-r border-slate-200 dark:border-slate-800 transform -translate-x-full transition-transform duration-300 flex flex-col p-6 shadow-2xl text-slate-900 dark:text-slate-100 h-full overflow-hidden">
@@ -208,7 +243,7 @@ export function initGlobalSidebar() {
 
             <!-- Main Buttons -->
             <div class="flex flex-col gap-2 mb-6 shrink-0">
-                <button onclick="window.location.href='${isOrdenesCompraContext ? baseRoot + 'ordenes-compra/index.html' : isPedidosContext ? baseRoot + 'pedidos-internos/menu.html' : isDepositoContext ? baseRoot + 'deposito/menu.html' : baseRoot + userRoleTrazabilidad + '/menu.html'}'" class="flex items-center w-full gap-4 p-3 rounded-xl bg-villalba-blue text-white shadow-lg shadow-blue-500/20 border-none cursor-pointer group">
+                <button onclick="window.location.href='${currentAppHome}'" class="flex items-center w-full gap-4 p-3 rounded-xl bg-villalba-blue text-white shadow-lg shadow-blue-500/20 border-none cursor-pointer group">
                     <span class="material-symbols-outlined text-[20px] group-hover:scale-110 transition-transform">grid_view</span>
                     <span class="text-[11px] font-black uppercase tracking-widest flex-1 text-left">Menú Principal</span>
                 </button>
@@ -232,7 +267,7 @@ export function initGlobalSidebar() {
                     <span class="material-symbols-outlined text-[20px] group-hover:-translate-x-1 transition-transform">logout</span>
                     <span class="text-xs uppercase tracking-wide">Cerrar Sesión</span>
                 </button>
-                
+
                 <!-- Profile Section -->
                 <div class="flex items-center gap-3 p-3 bg-slate-200/50 dark:bg-slate-800/40 rounded-xl border border-slate-300 dark:border-slate-800">
                     <div class="size-10 rounded-full bg-villalba-blue flex items-center justify-center text-white shrink-0 font-black shadow-inner">
@@ -270,9 +305,10 @@ export function initGlobalSidebar() {
         headerLeft.insertAdjacentHTML('afterbegin', hamburgerHtml);
     }
 
-    // Logout handler
+    // Logout handler (limpia también claves de sesión desbloqueadas)
     window.handleGlobalLogout = () => {
         localStorage.clear();
+        sessionStorage.clear();
         window.location.href = baseRoot + 'login.html';
     };
 
@@ -314,75 +350,12 @@ export function initGlobalSidebar() {
                 const drawer = document.getElementById('global-side-drawer');
                 if (drawer && drawer.style.display === 'flex') {
                     toggleGlobalSidebar();
-                } else if (!isOrdenesCompraContext) {
-                    const targetUrl = isPedidosContext ? baseRoot + 'pedidos-internos/menu.html' : isDepositoContext ? baseRoot + 'deposito/menu.html' : baseRoot + userRoleTrazabilidad + '/menu.html';
+                } else if (!isOrdenesCompraContext && !isAdminContext && !isFlujosContext) {
                     if (!window.location.pathname.endsWith('menu.html')) {
-                        window.location.href = targetUrl;
+                        window.location.href = currentAppHome;
                     }
                 }
             }
-        });
-    }
-
-    // 7. Persistent "What's New" Modal v2.1 (Desactivado)
-    const currentVersion = 'v2_1';
-    if (false && !localStorage.getItem(`update_seen_${currentVersion}`)) {
-        const updateModalHtml = `
-            <div id="update-modal-overlay" class="fixed inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-md z-[100000] flex items-center justify-center p-4 opacity-0 transition-opacity duration-500">
-                <div class="glass-card bg-white dark:bg-[#161e2a] w-full max-w-lg rounded-[2rem] p-8 shadow-2xl transform scale-95 transition-transform duration-500 relative overflow-hidden border border-slate-200 dark:border-slate-700">
-                    <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-[#6e8efb] to-[#a777e3]"></div>
-                    <div class="flex items-center justify-center mb-6">
-                        <div class="size-16 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-500 shadow-inner">
-                            <span class="material-symbols-outlined text-4xl">rocket_launch</span>
-                        </div>
-                    </div>
-                    <h2 class="text-2xl font-black text-center text-slate-800 dark:text-white uppercase tracking-tight mb-2">¡Bienvenido a TERIAN Systems!</h2>
-                    <p class="text-xs text-center text-slate-500 font-bold uppercase tracking-widest mb-8">Versión 2.1 - Mejoras de Trazabilidad</p>
-                    <ul class="space-y-4 mb-8">
-                        <li class="flex items-start gap-3">
-                            <span class="material-symbols-outlined text-emerald-500 mt-0.5 text-[20px]">palette</span>
-                            <div>
-                                <strong class="text-sm text-slate-800 dark:text-slate-200 block uppercase tracking-wide">Rediseño Visual Premium</strong>
-                                <span class="text-[11px] text-slate-500 leading-tight">Interfaces de Buscar por Préstamo y Listado de Ítems modernizadas, más rápidas y atractivas.</span>
-                            </div>
-                        </li>
-                        <li class="flex items-start gap-3">
-                            <span class="material-symbols-outlined text-villalba-blue mt-0.5 text-[20px]">menu_open</span>
-                            <div>
-                                <strong class="text-sm text-slate-800 dark:text-slate-200 block uppercase tracking-wide">Nuevo Menú Lateral y Atajos</strong>
-                                <span class="text-[11px] text-slate-500 leading-tight">Navega fácilmente desde el menú desplegable (arriba a la izquierda). Además, ahora puedes presionar la tecla <strong>ESC</strong> en cualquier momento para volver al inicio rápidamente.</span>
-                            </div>
-                        </li>
-                        <li class="flex items-start gap-3">
-                            <span class="material-symbols-outlined text-purple-500 mt-0.5 text-[20px]">format_list_bulleted</span>
-                            <div>
-                                <strong class="text-sm text-slate-800 dark:text-slate-200 block uppercase tracking-wide">Estandarización de Términos</strong>
-                                <span class="text-[11px] text-slate-500 leading-tight">El antiguo "Catálogo" ahora es el "Listado de Ítems", con visualización completa de descripciones largas y selección inteligente.</span>
-                            </div>
-                        </li>
-                    </ul>
-                    <button id="close-update-btn" class="w-full py-4 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl font-black uppercase tracking-widest text-[11px] hover:-translate-y-1 hover:shadow-lg transition-all active:scale-95">
-                        Entendido
-                    </button>
-                </div>
-            </div>
-        `;
-        document.body.insertAdjacentHTML('beforeend', updateModalHtml);
-        setTimeout(() => {
-            const overlay = document.getElementById('update-modal-overlay');
-            if (overlay) {
-                overlay.classList.remove('opacity-0');
-                overlay.firstElementChild.classList.remove('scale-95');
-            }
-        }, 100);
-        document.getElementById('close-update-btn').addEventListener('click', () => {
-            const overlay = document.getElementById('update-modal-overlay');
-            overlay.classList.add('opacity-0');
-            overlay.firstElementChild.classList.add('scale-95');
-            setTimeout(() => {
-                overlay.remove();
-                localStorage.setItem(`update_seen_${currentVersion}`, 'true');
-            }, 500);
         });
     }
 }

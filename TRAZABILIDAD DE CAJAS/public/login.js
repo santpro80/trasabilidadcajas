@@ -51,8 +51,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Guardar permisos globalmente para las apps
                 localStorage.setItem('userApps', JSON.stringify(userApps));
-                localStorage.setItem('userRole', userRole);
+                localStorage.setItem('userRole', userRole || 'operario');
                 localStorage.setItem('userName', userName);
+                localStorage.setItem('userEmail', (userEmail || '').toLowerCase());
                 
                 // Buscar y guardar roles extras si existen
                 querySnapshot.forEach((doc) => {
@@ -83,7 +84,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     window.location.href = 'flujos/index.html';
                 } else if (userApps.length === 1 && userApps[0] === 'ordenes_compra') {
                     window.location.href = 'ordenes-compra/index.html';
-                } else {
+                } else if (userApps.length === 1 && userApps[0] === 'admin') {
+                    window.location.href = 'admin/index.html';
+                } else if (userApps.includes('trazabilidad')) {
                     // Flujo normal de Trazabilidad
                     if (userRole === 'supervisor') {
                         window.location.href = 'supervisor/menu.html';
@@ -93,6 +96,18 @@ document.addEventListener('DOMContentLoaded', () => {
                         // Redirección por defecto para 'operario' y otros roles
                         window.location.href = 'operario/menu.html';
                     }
+                } else if (userApps.includes('pedidos')) {
+                    window.location.href = 'pedidos-internos/menu.html';
+                } else if (userApps.includes('deposito')) {
+                    window.location.href = 'deposito/menu.html';
+                } else if (userApps.includes('flujos')) {
+                    window.location.href = 'flujos/index.html';
+                } else if (userApps.includes('ordenes_compra')) {
+                    window.location.href = 'ordenes-compra/index.html';
+                } else if (userApps.includes('admin')) {
+                    window.location.href = 'admin/index.html';
+                } else {
+                    throw new Error('Tu usuario no tiene ninguna aplicación asignada. Contactá al administrador.');
                 }
 
             } catch (error) {

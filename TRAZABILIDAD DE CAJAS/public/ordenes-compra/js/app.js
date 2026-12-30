@@ -2545,6 +2545,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const userApps = Array.isArray(userData.apps) ? userData.apps : [];
 
             localStorage.setItem('userApps', JSON.stringify(userApps));
+            localStorage.setItem('userEmail', String(userData.email || user.email || '').toLowerCase());
             if (userData.name) localStorage.setItem('userName', userData.name);
             if (userData.role_ordenes_compra) {
                 localStorage.setItem('roleOrdenesCompra', userData.role_ordenes_compra);
@@ -2580,6 +2581,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const btnExport = document.getElementById('btn-export-excel');
             const btnConfig = document.getElementById('btn-supervisor-config');
             const btnFactCfg = document.getElementById('btn-fact-to-config');
+            const linkAdminGlobal = document.getElementById('link-cfg-admin-global');
+            const emailLower = String(userData.email || user.email || '').toLowerCase();
+            const isSystemOwner = userApps.includes('admin') || emailLower === 'santiagoezequielgil@gmail.com';
 
             if (isAdmin) {
                 btnNueva?.classList.remove('hidden');
@@ -2590,11 +2594,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 btnConfig?.classList.add('flex');
                 btnFactCfg?.classList.remove('hidden');
                 btnFactCfg?.classList.add('flex');
+                if (isSystemOwner) {
+                    linkAdminGlobal?.classList.remove('hidden');
+                    linkAdminGlobal?.classList.add('flex');
+                } else {
+                    linkAdminGlobal?.remove();
+                }
             } else {
                 btnNueva?.remove();
                 btnExport?.remove();
                 btnConfig?.remove();
                 btnFactCfg?.remove();
+                linkAdminGlobal?.remove();
                 document.getElementById('view-supervisor-config')?.remove();
             }
 
